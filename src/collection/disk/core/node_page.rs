@@ -44,15 +44,15 @@ impl NodePage {
         Node::decode(kind, bytes)
     }
 
-    /// `root` を、`alloc` で得たページに収まるよう分けた `(ルートのページ番号, 書き込むページ列)`。
+    /// `root` を、`alloc` で得たページに収まるよう分けた `(ルートのページ番号, 各ページの Node)`。
     pub(super) fn split(
         mut root: Node,
         mut alloc: impl FnMut() -> PageId,
-    ) -> (PageId, Vec<(PageId, Box<Self>)>) {
+    ) -> (PageId, Vec<(PageId, Node)>) {
         let mut node_pages = Vec::new();
         Self::fit(&mut root, &mut alloc, &mut node_pages);
         let root_id = alloc();
-        node_pages.push((root_id, Self::encode(&root)));
+        node_pages.push((root_id, root));
         (root_id, node_pages)
     }
 
@@ -62,7 +62,7 @@ impl NodePage {
     fn fit(
         node: &mut Node,
         alloc: &mut impl FnMut() -> PageId,
-        node_pages: &mut Vec<(PageId, Box<Self>)>,
+        node_pages: &mut Vec<(PageId, Node)>,
     ) -> usize {
         let header = node.header_len();
         match node {
@@ -90,7 +90,7 @@ impl NodePage {
     fn spill(
         node: &mut Node,
         alloc: &mut impl FnMut() -> PageId,
-        node_pages: &mut Vec<(PageId, Box<Self>)>,
+        node_pages: &mut Vec<(PageId, Node)>,
     ) -> usize {
         // RefPage の先が Skip だと外側の Skip と1つにまとめられず、同じ中身が別の形になるので、Skip は行き先だけを出す
         let header = node.header_len();
@@ -106,7 +106,7 @@ impl NodePage {
                 split_dimensions,
             },
         );
-        node_pages.push((page_id, Self::encode(&moved)));
+        node_pages.push((page_id, moved));
         node.header_len()
     }
 

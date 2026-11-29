@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 
 impl<V: DiskValue> FlexTreeCore<V> {
     pub async fn compact(&mut self) -> Result<(), Error> {
+        // 詰め直すとページ番号が別の中身を指すようになるので、途中で失敗しても残らないよう先に捨てる
+        self.cache.clear();
         let roots = self.roots;
         let pages = self.live_pages_in_preorder().await?;
         self.roots = self.relocate(roots, &pages, self.file.len()).await?;

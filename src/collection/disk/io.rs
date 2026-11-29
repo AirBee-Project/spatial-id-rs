@@ -1,6 +1,6 @@
 use super::page::{Page, PageId};
 use crate::error::DiskError;
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 use compio::{buf::IoBuf, buf::IoBufMut, buf::SetLen, io::AsyncReadAt, io::AsyncWriteAtExt};
 use compio::{fs::File, fs::OpenOptions, runtime::Runtime};
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -156,9 +156,27 @@ impl PagedFile {
 
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
     pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), DiskError> {
-        debug_assert!(id.0 < self.len);
-        self.page_writes.fetch_add(1, Relaxed);
-        self.call(|reply| Request::Write { id, page, reply }).await
+        self.write_many(vec![(id, page)]).await
+    }
+
+    /// [`write`](Self::write) を `pages` のそれぞれに行う。
+    ///
+    /// 要求をすべて送ってから応答を待つので、各ページの書き込みは並行に進む。
+    pub(crate) async fn write_many(
+        &self,
+        pages: Vec<(PageId, Box<Page>)>,
+    ) -> Result<(), DiskError> {
+        debug_assert!(pages.iter().all(|(id, _)| id.0 < self.len));
+        self.page_writes.fetch_add(pages.len() as u64, Relaxed);
+        self.round_trips.fetch_add(1, Relaxed);
+        let responses = pages
+            .into_iter()
+            .map(|(id, page)| self.send(|reply| Request::Write { id, page, reply }))
+            .collect::<Result<Vec<_>, _>>()?;
+        for response in responses {
+            Self::receive(response).await?;
+        }
+        Ok(())
     }
 
     /// ファイルを先頭の `len` ページに切り詰める。
@@ -284,7 +302,7 @@ impl PagedFile {
             }
         };
         let result = runtime.block_on(async {
-            let mut file = Self::open_locked(path).await?;
+            let file = Self::open_locked(path).await?;
             let len = match file.metadata().await {
                 Ok(metadata) => metadata.len().div_ceil(Page::SIZE as u64),
                 Err(err) => {
@@ -303,8 +321,13 @@ impl PagedFile {
                         })
                         .detach();
                     }
+                    // 呼び出し側は永続化や切り詰めの前に書き込みの応答をすべて待つので、書き込みどうしは並行に進めてよい
                     Request::Write { id, page, reply } => {
-                        let _ = reply.send(file.write_all_at(page, Page::offset(id)).await.0);
+                        let mut file = file.clone();
+                        compio::runtime::spawn(async move {
+                            let _ = reply.send(file.write_all_at(page, Page::offset(id)).await.0);
+                        })
+                        .detach();
                     }
                     Request::Truncate { len, reply } => {
                         let _ = reply.send(file.set_len(len * Page::SIZE as u64).await);

@@ -3,7 +3,6 @@ use crate::collection::disk::{DiskValue, page::PageId};
 use crate::id::dimension::{Dimension, DimensionSet};
 use crate::{DiskError, FlexId};
 use alloc::{boxed::Box, vec::Vec};
-use std::collections::HashMap;
 
 /// 領域への操作。意味は [`SpatialIdMap`](crate::SpatialIdMap) の同名の操作と同じ。
 pub(super) enum Op<'a, V> {
@@ -22,7 +21,6 @@ impl<V: DiskValue> FlexTreeCore<V> {
         this: &FlexId,
         target: &FlexId,
         op: &mut Op<'_, V>,
-        pages: &mut HashMap<PageId, Node>,
     ) -> Result<(Option<Node>, bool), DiskError> {
         let Some(node) = node else {
             return match op {
@@ -39,7 +37,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                     // 中身が Value だけのページを指す RefPage もあるので、Value かどうかではなく中身で比べる。
                     // 中身が同じなのに変更ありとすると、片側だけ編集した両側を比べずに割ったままにしてしまう
                     let value = Node::Value(value.clone());
-                    if self.same_content(&node, &value, pages).await? {
+                    if self.same_content(&node, &value).await? {
                         return Ok((Some(node), false));
                     }
                     return Ok((Some(value), true));
@@ -71,7 +69,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 if at != *this {
                     let child = (*child).rebase(&region, &at)?;
                     let (edited, changed) =
-                        Box::pin(self.edit_node(Some(child), &at, target, op, pages)).await?;
+                        Box::pin(self.edit_node(Some(child), &at, target, op)).await?;
                     return Ok((edited.map(|n| n.rebase(&at, this)).transpose()?, changed));
                 }
                 Node::Skip { path, child }
@@ -85,9 +83,9 @@ impl<V: DiskValue> FlexTreeCore<V> {
         if let Node::RefPage { page_id, .. } = node
             && dimension.is_none_or(|dimension| splits.contains(dimension))
         {
-            let loaded = self.load(page_id, pages).await?;
+            let loaded = self.load(page_id).await?;
             let (edited, changed) =
-                Box::pin(self.edit_node(Some(loaded), this, target, op, pages)).await?;
+                Box::pin(self.edit_node(Some(loaded), this, target, op)).await?;
             return Ok(if changed {
                 (edited, true)
             } else {
@@ -96,9 +94,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         }
         let dimension = dimension.ok_or(DiskError::Corrupt)?;
         if !splits.contains(dimension) {
-            return self
-                .edit_one_side(node, this, dimension, target, op, pages)
-                .await;
+            return self.edit_one_side(node, this, dimension, target, op).await;
         }
 
         // `dimension` を割っている Node は、`dimension` より粗い次元を子孫が割る非正規形の木でも
@@ -131,7 +127,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         for (half, region) in [&mut lower, &mut upper].into_iter().zip(&regions) {
             if let Some(sub) = target.intersection(region) {
                 let (edited, did_change) =
-                    Box::pin(self.edit_node(half.take(), region, &sub, op, pages)).await?;
+                    Box::pin(self.edit_node(half.take(), region, &sub, op)).await?;
                 *half = edited;
                 changed |= did_change;
             }
@@ -139,7 +135,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         if changed
             && let (Some(l), Some(u)) = (&lower, &upper)
             && !l.split_dimensions().contains(dimension)
-            && self.same_content(l, u, pages).await?
+            && self.same_content(l, u).await?
         {
             // ページへ書き出すバイトが少ないほう（RefPage として既にファイルにあるほう）を残す
             return Ok((if u.len() < l.len() { upper } else { lower }, true));
@@ -157,24 +153,23 @@ impl<V: DiskValue> FlexTreeCore<V> {
         dimension: Dimension,
         target: &FlexId,
         op: &mut Op<'_, V>,
-        pages: &mut HashMap<PageId, Node>,
     ) -> Result<(Option<Node>, bool), DiskError> {
         let regions = this.halves(dimension).ok_or(DiskError::Corrupt)?;
         let side = this.side_toward(dimension, target) as usize;
         let (edited, changed) =
-            Box::pin(self.edit_node(Some(node.clone()), &regions[side], target, op, pages)).await?;
+            Box::pin(self.edit_node(Some(node.clone()), &regions[side], target, op)).await?;
         if !changed {
             return Ok((Some(node), false));
         }
         let mut halves = [None, None];
         halves[side] = edited;
-        halves[1 - side] = Some(self.share(node).await?);
+        halves[1 - side] = Some(self.share(node));
         Ok((Node::join(this, dimension, halves, &regions)?, true))
     }
 
-    async fn share(&mut self, node: Node) -> Result<Node, DiskError> {
+    fn share(&mut self, node: Node) -> Node {
         if 2 * node.len() <= NodePage::BODY_LEN {
-            return Ok(node);
+            return node;
         }
         let (path, node) = match node {
             Node::Skip { path, child } => (Some(path), *child),
@@ -182,33 +177,28 @@ impl<V: DiskValue> FlexTreeCore<V> {
         };
         let split_dimensions = node.split_dimensions();
         let ref_page = Node::RefPage {
-            page_id: self.store(node).await?,
+            page_id: self.store(node),
             split_dimensions,
         };
-        Ok(match path {
+        match path {
             Some(path) => Node::Skip {
                 path,
                 child: Box::new(ref_page),
             },
             None => ref_page,
-        })
+        }
     }
 
     /// `a` と `b` が、[`Node::RefPage`] の先まで含めて同じ中身か。ページは違いが見つかるまでの分だけ読む。
-    async fn same_content(
-        &self,
-        a: &Node,
-        b: &Node,
-        pages: &mut HashMap<PageId, Node>,
-    ) -> Result<bool, DiskError> {
+    async fn same_content(&mut self, a: &Node, b: &Node) -> Result<bool, DiskError> {
         if a.split_dimensions() != b.split_dimensions() {
             return Ok(false);
         }
         Ok(match (a, b) {
             (Node::RefPage { page_id: p, .. }, Node::RefPage { page_id: q, .. }) if p == q => true,
             (Node::RefPage { page_id, .. }, other) | (other, Node::RefPage { page_id, .. }) => {
-                let loaded = self.load(*page_id, pages).await?;
-                Box::pin(self.same_content(&loaded, other, pages)).await?
+                let loaded = self.load(*page_id).await?;
+                Box::pin(self.same_content(&loaded, other)).await?
             }
             (Node::Value(a), Node::Value(b)) => a == b,
             (
@@ -226,8 +216,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 },
             ) => {
                 da == db
-                    && Box::pin(self.same_content(la, lb, pages)).await?
-                    && Box::pin(self.same_content(ua, ub, pages)).await?
+                    && Box::pin(self.same_content(la, lb)).await?
+                    && Box::pin(self.same_content(ua, ub)).await?
             }
             (
                 Node::Skip {
@@ -238,22 +228,18 @@ impl<V: DiskValue> FlexTreeCore<V> {
                     path: pb,
                     child: cb,
                 },
-            ) => pa == pb && Box::pin(self.same_content(ca, cb, pages)).await?,
+            ) => pa == pb && Box::pin(self.same_content(ca, cb)).await?,
             _ => false,
         })
     }
 
-    /// ページ `page_id` の Node。`pages` に読んであればファイルを読まない。
-    async fn load(
-        &self,
-        page_id: PageId,
-        pages: &mut HashMap<PageId, Node>,
-    ) -> Result<Node, DiskError> {
-        if let Some(node) = pages.get(&page_id) {
+    /// ページ `page_id` の Node。キャッシュにあればファイルを読まない。
+    pub(super) async fn load(&mut self, page_id: PageId) -> Result<Node, DiskError> {
+        if let Some(node) = self.cache.get(&page_id) {
             return Ok(node.clone());
         }
         let node = self.read_page(page_id).await?;
-        pages.insert(page_id, node.clone());
+        self.cache.insert(page_id, node.clone());
         Ok(node)
     }
 }

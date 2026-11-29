@@ -156,16 +156,20 @@ impl Node {
                 lower,
                 upper,
             } => {
-                let header = RawBranch::new(
+                // 見出しに入れる lower の長さは、lower を書いて減った分で求める。
+                // len() で求めると子孫の Branch ごとに部分木をたどり直し、深い木で書き出しが遅くなる
+                let (header, body) = dst.split_at_mut(size_of::<RawBranch>());
+                let body_len = body.len();
+                let rest = lower.write(body);
+                let header_bytes = RawBranch::new(
                     *dimension,
                     *split_dimensions,
                     lower.kind(),
                     upper.kind(),
-                    lower.len(),
+                    body_len - rest.len(),
                 );
-                let dst = put(dst, header.as_bytes());
-                let dst = lower.write(dst);
-                upper.write(dst)
+                header.copy_from_slice(header_bytes.as_bytes());
+                upper.write(rest)
             }
             Node::Skip { path, child } => {
                 let dst = match ShortRelativeFlexId::new(*path) {

@@ -14,7 +14,7 @@ use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::{AllowedIntervals, DiskError, Error, FlexId};
 use crate::{RangeId, SingleId, ZoomLevel};
 use alloc::{boxed::Box, vec::Vec};
-use core::marker::PhantomData;
+use core::{marker::PhantomData, mem};
 use std::{collections::HashMap, path::Path};
 
 #[derive(Debug)]
@@ -28,10 +28,18 @@ pub(crate) struct FlexTreeCore<V> {
     committed_roots: [Option<PageId>; 2],
     /// [`DiskValue::type_name`] のチェックサム。
     value_type: u32,
+    /// 読んだページと書いたページの Node。ページは書き足すだけで中身が変わらないので、
+    /// ページ番号を詰め直す [`compact`](Self::compact) のときだけ捨てればよい。
+    cache: HashMap<PageId, Node>,
+    /// [`store`](Self::store) で分けて、まだファイルへ書いていないページ。
+    unwritten: Vec<(PageId, Box<NodePage>)>,
     value: PhantomData<fn() -> V>,
 }
 
 impl<V: DiskValue> FlexTreeCore<V> {
+    /// [`cache`](Self::cache) に持つページ数の上限。
+    const CACHE_PAGES: usize = 1024;
+
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
         let mut file = PagedFile::open(path).await?;
         let meta_page_count = MetaPage::PAGE_IDS.len() as u64;
@@ -62,6 +70,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
             roots,
             committed_roots: roots,
             value_type,
+            cache: HashMap::new(),
+            unwritten: Vec::new(),
             value: PhantomData,
         })
     }
@@ -326,8 +336,13 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: impl IntoIterator<Item = FlexId>,
         mut op: Op<'_, V>,
     ) -> Result<(), DiskError> {
+        // 前の編集が途中で失敗して、書かずに残ったページを捨てる
+        self.unwritten.clear();
+        // 書き足すたびに古くなったページもキャッシュに残り続けるので、上限を超えたらまとめて捨てる
+        if self.cache.len() > Self::CACHE_PAGES {
+            self.cache.clear();
+        }
         let mut roots = self.roots;
-        let mut pages = HashMap::new();
         for ((root, region), targets) in roots
             .iter_mut()
             .zip(&FlexId::ROOTS)
@@ -336,39 +351,50 @@ impl<V: DiskValue> FlexTreeCore<V> {
             if targets.is_empty() {
                 continue;
             }
+            // ルートのページは書き換えると使われなくなるので、複製せずにキャッシュから取り出す
             let mut node = match *root {
-                Some(page_id) => Some(self.read_page(page_id).await?),
+                Some(page_id) => Some(match self.cache.remove(&page_id) {
+                    Some(node) => node,
+                    None => self.read_page(page_id).await?,
+                }),
                 None => None,
             };
             let mut changed = false;
             for target in &targets {
-                let (edited, did_change) = self
-                    .edit_node(node, region, target, &mut op, &mut pages)
-                    .await?;
+                let (edited, did_change) = self.edit_node(node, region, target, &mut op).await?;
                 node = edited;
                 changed |= did_change;
             }
-            if changed {
-                *root = match node {
-                    Some(node) => Some(self.store(node).await?),
-                    None => None,
-                };
+            match (changed, *root, node) {
+                (true, _, node) => *root = node.map(|node| self.store(node)),
+                (false, Some(page_id), Some(node)) => {
+                    self.cache.insert(page_id, node);
+                }
+                (false, _, _) => {}
             }
         }
+        let pages = mem::take(&mut self.unwritten)
+            .into_iter()
+            .map(|(page_id, node_page)| (page_id, Page::of(&*node_page)))
+            .collect();
+        self.file.write_many(pages).await?;
         self.roots = roots;
         Ok(())
     }
 
-    /// `node` をページに収まるよう分けて書き、ルートのページ番号を返す。
-    async fn store(&mut self, node: Node) -> Result<PageId, DiskError> {
+    /// `node` をページに収まるよう分け、ルートのページ番号を返す。
+    ///
+    /// 分けたページは [`edit`](Self::edit) の終わりにまとめて書くので、それまではキャッシュから読む。
+    fn store(&mut self, node: Node) -> PageId {
         if let Node::RefPage { page_id, .. } = node {
-            return Ok(page_id);
+            return page_id;
         }
         let (root_id, node_pages) = NodePage::split(node, || self.file.alloc());
-        for (page_id, node_page) in node_pages {
-            self.file.write(page_id, Page::of(&*node_page)).await?;
+        for (page_id, node) in node_pages {
+            self.unwritten.push((page_id, NodePage::encode(&node)));
+            self.cache.insert(page_id, node);
         }
-        Ok(root_id)
+        root_id
     }
 
     /// ページ `page_id` の Node を読み出す。
