@@ -89,6 +89,37 @@ impl Vec2 {
         }
     }
 
+    /// 点 `p` が閉リング `pts` の内部にあるかを判定する。
+    #[cfg(feature = "unstable")]
+    fn ring_contains_point(pts: &[Self], p: Self) -> bool {
+        let mut inside = false;
+        for (&a, &b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
+            if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+
+    /// `inner` が境界への接触も含めず `outer` の真の内部に完全に収まっているかを判定する。
+    #[cfg(feature = "unstable")]
+    pub(crate) fn ring_is_strictly_inside(inner: &[Self], outer: &[Self], eps: f64) -> bool {
+        if inner.len() < 3 || outer.len() < 3 {
+            return false;
+        }
+        let eps2 = eps * eps;
+        inner.iter().all(|&p| Self::ring_contains_point(outer, p))
+            && inner
+                .iter()
+                .zip(inner.iter().cycle().skip(1))
+                .all(|(&c, &d)| {
+                    outer
+                        .iter()
+                        .zip(outer.iter().cycle().skip(1))
+                        .all(|(&a, &b)| !Self::segments_touch_or_cross(c, d, a, b, eps2))
+                })
+    }
+
     /// 近接頂点の重複と、ほぼ共線な中間頂点を除去する。
     #[cfg(feature = "unstable")]
     pub(crate) fn simplify_ring(pts: &mut Vec<Self>, dedup_eps2: f64, collinear_eps2: f64) {
