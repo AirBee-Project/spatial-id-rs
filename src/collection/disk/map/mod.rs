@@ -15,7 +15,7 @@ pub struct SpatialIdMap<V> {
 }
 
 impl<V: DiskValue> SpatialIdMap<V> {
-    /// [`DiskValue::encode`] が返せるバイト列の最大長。超える値を書き込むと [`DiskError::ValueTooLarge`](crate::DiskError::ValueTooLarge) になる。
+    /// [`DiskValue::encode`] が返せるバイト列の最大長。超える値を書き込むと [`StorageError::ValueTooLarge`](crate::StorageError::ValueTooLarge) になる。
     pub const MAX_VALUE_LEN: usize = EncodedValue::MAX_LEN;
 
     /// ファイルを開く。存在しなければ空のファイルを作る。

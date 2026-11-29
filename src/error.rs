@@ -18,14 +18,14 @@ pub enum Error {
 
     /// ディスクI/Oまわりのエラー。
     #[cfg(feature = "disk")]
-    Disk(DiskError),
+    Storage(StorageError),
 }
 
 /// ディスク関連で発生するエラー。
 #[cfg(feature = "disk")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum DiskError {
+pub enum StorageError {
     /// I/O エラー。`kind` で原因の種類を見分けられる。
     Io {
         kind: std::io::ErrorKind,
@@ -166,14 +166,14 @@ impl From<QueryError> for Error {
 }
 
 #[cfg(feature = "disk")]
-impl From<DiskError> for Error {
-    fn from(value: DiskError) -> Self {
-        Self::Disk(value)
+impl From<StorageError> for Error {
+    fn from(value: StorageError) -> Self {
+        Self::Storage(value)
     }
 }
 
 #[cfg(feature = "disk")]
-impl From<std::io::Error> for DiskError {
+impl From<std::io::Error> for StorageError {
     fn from(err: std::io::Error) -> Self {
         Self::Io {
             kind: err.kind(),
@@ -199,7 +199,7 @@ impl fmt::Display for Error {
             Error::Geometry(inner) => inner.fmt(f),
             Error::Query(inner) => inner.fmt(f),
             #[cfg(feature = "disk")]
-            Error::Disk(inner) => inner.fmt(f),
+            Error::Storage(inner) => inner.fmt(f),
         }
     }
 }
@@ -368,15 +368,15 @@ impl fmt::Display for SpatialIdError {
 }
 
 #[cfg(feature = "disk")]
-impl fmt::Display for DiskError {
+impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DiskError::Io { message, .. } => write!(f, "I/O error: {message}"),
-            DiskError::Corrupt => write!(f, "corrupt file"),
-            DiskError::WorkerStopped => write!(f, "disk I/O worker stopped"),
-            DiskError::Incompatible => write!(f, "incompatible value type"),
-            DiskError::Locked => write!(f, "file is locked by another handle"),
-            DiskError::ValueTooLarge => write!(f, "value is too large"),
+            StorageError::Io { message, .. } => write!(f, "I/O error: {message}"),
+            StorageError::Corrupt => write!(f, "corrupt file"),
+            StorageError::WorkerStopped => write!(f, "disk I/O worker stopped"),
+            StorageError::Incompatible => write!(f, "incompatible value type"),
+            StorageError::Locked => write!(f, "file is locked by another handle"),
+            StorageError::ValueTooLarge => write!(f, "value is too large"),
         }
     }
 }
@@ -390,4 +390,4 @@ impl error::Error for SpatialIdError {}
 impl error::Error for QueryError {}
 
 #[cfg(feature = "disk")]
-impl error::Error for DiskError {}
+impl error::Error for StorageError {}

@@ -8,7 +8,7 @@ use self::{branch::RawBranch, ref_page::RawRefPage, skip::RawLongSkip, skip::Raw
 use crate::collection::disk::page::PageId;
 use crate::id::dimension::{Dimension, DimensionSet};
 use crate::id::relative_flex_id::{RelativeFlexId, ShortRelativeFlexId};
-use crate::{DiskError, FlexId};
+use crate::{FlexId, StorageError};
 use alloc::boxed::Box;
 use zerocopy::{IntoBytes, TryFromBytes};
 
@@ -24,9 +24,9 @@ pub(super) enum NodeKind {
 }
 
 impl TryFrom<u8> for NodeKind {
-    type Error = DiskError;
+    type Error = StorageError;
     fn try_from(code: u8) -> Result<Self, Self::Error> {
-        zerocopy::try_transmute!(code).map_err(|_| DiskError::Corrupt)
+        zerocopy::try_transmute!(code).map_err(|_| StorageError::Corrupt)
     }
 }
 
@@ -55,7 +55,7 @@ pub(super) enum Node {
 
 impl Node {
     /// 種類 `kind` の Node のバイト列 `bytes` を読み出す。
-    pub(super) fn decode(kind: NodeKind, bytes: &[u8]) -> Result<Self, DiskError> {
+    pub(super) fn decode(kind: NodeKind, bytes: &[u8]) -> Result<Self, StorageError> {
         match kind {
             NodeKind::Value => Node::decode_value(bytes),
             NodeKind::Branch => Node::decode_branch(bytes),
@@ -69,7 +69,7 @@ impl Node {
     pub(super) fn children(
         &self,
         this: &FlexId,
-    ) -> Result<impl Iterator<Item = (&Node, FlexId)>, DiskError> {
+    ) -> Result<impl Iterator<Item = (&Node, FlexId)>, StorageError> {
         let children = match self {
             Node::Branch {
                 dimension,
@@ -78,14 +78,14 @@ impl Node {
                 ..
             } => {
                 let [lower_region, upper_region] =
-                    this.halves(*dimension).ok_or(DiskError::Corrupt)?;
+                    this.halves(*dimension).ok_or(StorageError::Corrupt)?;
                 [
                     Some((&**lower, lower_region)),
                     Some((&**upper, upper_region)),
                 ]
             }
             Node::Skip { path, child } => {
-                let region = path.to_absolute(this).map_err(|_| DiskError::Corrupt)?;
+                let region = path.to_absolute(this).map_err(|_| StorageError::Corrupt)?;
                 [Some((&**child, region)), None]
             }
             Node::Value(_) | Node::RefPage { .. } => [None, None],

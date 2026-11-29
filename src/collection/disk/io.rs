@@ -1,5 +1,5 @@
 use super::page::{Page, PageId};
-use crate::error::DiskError;
+use crate::error::StorageError;
 use alloc::{boxed::Box, vec::Vec};
 use compio::{buf::IoBuf, buf::IoBufMut, buf::SetLen, io::AsyncReadAt, io::AsyncWriteAtExt};
 use compio::{fs::File, fs::OpenOptions, runtime::Runtime};
@@ -39,8 +39,8 @@ pub(crate) struct PagedFile {
 impl PagedFile {
     /// ファイルを開いて排他ロックをかける。存在しなければ空のファイルを作る。
     ///
-    /// ほかのハンドルが開いていれば [`DiskError::Locked`] を返す。
-    pub(crate) async fn open(path: impl AsRef<Path>) -> Result<Self, DiskError> {
+    /// ほかのハンドルが開いていれば [`StorageError::Locked`] を返す。
+    pub(crate) async fn open(path: impl AsRef<Path>) -> Result<Self, StorageError> {
         let path = path.as_ref().to_path_buf();
         let (requests, receiver) = flume::unbounded();
         let (opened, ready) = flume::bounded(1);
@@ -50,9 +50,9 @@ impl PagedFile {
         let len = ready
             .recv_async()
             .await
-            .map_err(|_| DiskError::WorkerStopped)?
+            .map_err(|_| StorageError::WorkerStopped)?
             .map_err(|err| match err.kind() {
-                io::ErrorKind::WouldBlock => DiskError::Locked,
+                io::ErrorKind::WouldBlock => StorageError::Locked,
                 _ => err.into(),
             })?;
         Ok(PagedFile {
@@ -79,9 +79,9 @@ impl PagedFile {
     }
 
     /// `id` が示すページを読み出す。
-    pub(crate) async fn read(&self, id: PageId) -> Result<Box<Page>, DiskError> {
+    pub(crate) async fn read(&self, id: PageId) -> Result<Box<Page>, StorageError> {
         if id.0 >= self.len {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
         self.call(|reply| Request::Read { id, reply }).await
     }
@@ -89,7 +89,7 @@ impl PagedFile {
     /// `ids` が示すページを、`ids` の順に読み出す。
     ///
     /// 要求をすべて送ってから応答を待つので、各ページの読み込みは並行に進む。
-    pub(crate) async fn read_many(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, DiskError> {
+    pub(crate) async fn read_many(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, StorageError> {
         let mut pages = Vec::with_capacity(ids.len());
         for response in self.send_reads(ids)? {
             pages.push(Self::receive(response).await?);
@@ -98,17 +98,17 @@ impl PagedFile {
     }
 
     /// [`read_many`](Self::read_many) と同じだが、応答を待つ間は呼び出したスレッドを止める。
-    pub(crate) fn read_many_sync(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, DiskError> {
+    pub(crate) fn read_many_sync(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, StorageError> {
         self.send_reads(ids)?
             .into_iter()
-            .map(|response| Ok(response.recv().map_err(|_| DiskError::WorkerStopped)??))
+            .map(|response| Ok(response.recv().map_err(|_| StorageError::WorkerStopped)??))
             .collect()
     }
 
     /// `ids` が示すページの読み込みをすべて専用スレッドへ送り、応答を待つ受け口を `ids` の順に返す。
-    fn send_reads(&self, ids: &[PageId]) -> Result<Vec<Response<Box<Page>>>, DiskError> {
+    fn send_reads(&self, ids: &[PageId]) -> Result<Vec<Response<Box<Page>>>, StorageError> {
         if ids.iter().any(|id| id.0 >= self.len) {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
         ids.iter()
             .map(|&id| self.send(|reply| Request::Read { id, reply }))
@@ -116,7 +116,7 @@ impl PagedFile {
     }
 
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
-    pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), DiskError> {
+    pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), StorageError> {
         debug_assert!(id.0 < self.len);
         self.call(|reply| Request::Write { id, page, reply }).await
     }
@@ -124,42 +124,45 @@ impl PagedFile {
     /// ファイルを先頭の `len` ページに切り詰める。
     ///
     /// 切り詰めは永続化を待たない。落ちて切り詰めが消えても、残るのはどこからも辿られないページだけになる。
-    pub(crate) async fn truncate(&mut self, len: u64) -> Result<(), DiskError> {
+    pub(crate) async fn truncate(&mut self, len: u64) -> Result<(), StorageError> {
         self.call(|reply| Request::Truncate { len, reply }).await?;
         self.len = len;
         Ok(())
     }
 
     /// ここまでに書いたページを永続化する。
-    pub(crate) async fn sync(&self) -> Result<(), DiskError> {
+    pub(crate) async fn sync(&self) -> Result<(), StorageError> {
         self.call(Request::Sync).await
     }
 
     /// ファイルを閉じ、専用スレッドを止める。閉じる際のエラーが要らなければ drop するだけでよい。
-    pub(crate) async fn close(self) -> Result<(), DiskError> {
+    pub(crate) async fn close(self) -> Result<(), StorageError> {
         self.call(Request::Close).await
     }
 
     /// 要求を専用スレッドへ送り、応答を待つ。
-    async fn call<T>(&self, request: impl FnOnce(Reply<T>) -> Request) -> Result<T, DiskError> {
+    async fn call<T>(&self, request: impl FnOnce(Reply<T>) -> Request) -> Result<T, StorageError> {
         Self::receive(self.send(request)?).await
     }
 
     /// 要求を専用スレッドへ送り、応答を待つ受け口を返す。
-    fn send<T>(&self, request: impl FnOnce(Reply<T>) -> Request) -> Result<Response<T>, DiskError> {
+    fn send<T>(
+        &self,
+        request: impl FnOnce(Reply<T>) -> Request,
+    ) -> Result<Response<T>, StorageError> {
         let (reply, response) = flume::bounded(1);
         self.requests
             .send(request(reply))
-            .map_err(|_| DiskError::WorkerStopped)?;
+            .map_err(|_| StorageError::WorkerStopped)?;
         Ok(response)
     }
 
     /// [`send`](Self::send) で送った要求の応答を待つ。
-    async fn receive<T>(response: Response<T>) -> Result<T, DiskError> {
+    async fn receive<T>(response: Response<T>) -> Result<T, StorageError> {
         Ok(response
             .recv_async()
             .await
-            .map_err(|_| DiskError::WorkerStopped)??)
+            .map_err(|_| StorageError::WorkerStopped)??)
     }
 
     async fn open_locked(path: &Path) -> io::Result<File> {
@@ -216,7 +219,7 @@ impl PagedFile {
         Ok(file)
     }
 
-    /// ページ `id` を読む。EOF で途切れた分はゼロのまま残るので、チェックサムが合わずに [`DiskError::Corrupt`] になる。
+    /// ページ `id` を読む。EOF で途切れた分はゼロのまま残るので、チェックサムが合わずに [`StorageError::Corrupt`] になる。
     async fn read_page(file: &File, id: PageId) -> io::Result<Box<Page>> {
         let mut page = Page::new();
         let mut filled = 0;

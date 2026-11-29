@@ -1,5 +1,5 @@
 use super::{Node, NodeKind};
-use crate::DiskError;
+use crate::StorageError;
 use crate::id::dimension::{Dimension, DimensionSet};
 use alloc::boxed::Box;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -51,11 +51,11 @@ impl RawBranch {
         DimensionSet::from_bits((self.bits() >> 18) as u8 & 0xF)
     }
 
-    pub(super) fn lower_kind(&self) -> Result<NodeKind, DiskError> {
+    pub(super) fn lower_kind(&self) -> Result<NodeKind, StorageError> {
         NodeKind::try_from((self.bits() >> 15) as u8 & 0b111)
     }
 
-    pub(super) fn upper_kind(&self) -> Result<NodeKind, DiskError> {
+    pub(super) fn upper_kind(&self) -> Result<NodeKind, StorageError> {
         NodeKind::try_from((self.bits() >> 12) as u8 & 0b111)
     }
 
@@ -65,11 +65,12 @@ impl RawBranch {
 }
 
 impl Node {
-    pub(super) fn decode_branch(bytes: &[u8]) -> Result<Self, DiskError> {
-        let (header, rest) = RawBranch::ref_from_prefix(bytes).map_err(|_| DiskError::Corrupt)?;
+    pub(super) fn decode_branch(bytes: &[u8]) -> Result<Self, StorageError> {
+        let (header, rest) =
+            RawBranch::ref_from_prefix(bytes).map_err(|_| StorageError::Corrupt)?;
         let (lower, upper) = rest
             .split_at_checked(header.lower_len())
-            .ok_or(DiskError::Corrupt)?;
+            .ok_or(StorageError::Corrupt)?;
         Ok(Node::Branch {
             dimension: header.dimension(),
             split_dimensions: header.split_dimensions(),
@@ -108,7 +109,7 @@ mod tests {
         );
         assert_eq!(
             Node::decode(NodeKind::Branch, header.as_bytes()),
-            Err(DiskError::Corrupt)
+            Err(StorageError::Corrupt)
         );
     }
 }
