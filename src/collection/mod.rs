@@ -2,10 +2,13 @@
 //!
 //! - [`mem`] — メモリ上で扱う [`SpatialIdSet`](mem::SpatialIdSet) と [`SpatialIdMap`](mem::SpatialIdMap)。
 
+mod iter;
 #[cfg(feature = "unstable")]
 pub(crate) mod json;
 pub mod mem;
 pub(crate) mod time_reconstruct;
+
+pub use self::iter::{FlexEntry, IdIter};
 
 #[cfg(test)]
 #[allow(unused_imports)]

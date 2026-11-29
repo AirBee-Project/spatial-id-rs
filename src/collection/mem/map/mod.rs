@@ -1,3 +1,4 @@
+use crate::collection::IdIter;
 use crate::collection::core::{FlexTreeCore, IntoIter};
 use alloc::collections::BTreeSet;
 #[cfg(feature = "unstable")]
@@ -12,90 +13,6 @@ pub(crate) mod par;
 mod test;
 
 use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
-
-/// [`SpatialIdMap`] の各メソッドが返すイテレーター。
-///
-/// 既定では [`RangeId`] と値の組を返す。
-/// 木が保持する [`FlexId`] のまま受け取るには [`MapIter::flex_ids`]、
-/// 各要素を [`SingleId`] へ展開するには [`MapIter::single_ids`] を使う。
-#[derive(Clone, Debug)]
-pub struct MapIter<I>(I);
-
-impl<I> MapIter<I> {
-    pub(crate) fn new(inner: I) -> Self {
-        Self(inner)
-    }
-
-    /// 木が保持する [`FlexId`] をそのまま返すイテレーターへ切り替える。
-    pub fn flex_ids(self) -> I {
-        self.0
-    }
-}
-
-impl<V, I> MapIter<I>
-where
-    V: Clone,
-    I: Iterator<Item = (FlexId, V)>,
-{
-    /// 各要素を [`SingleId`] と値の組へ展開して返すイテレーターへ切り替える。
-    pub fn single_ids(self) -> impl Iterator<Item = (SingleId, V)> {
-        self.0
-            .flat_map(|(id, value)| id.single_ids().map(move |single| (single, value.clone())))
-    }
-}
-
-impl<V, I> Iterator for MapIter<I>
-where
-    I: Iterator<Item = (FlexId, V)>,
-{
-    type Item = (RangeId, V);
-
-    #[inline]
-    fn next(&mut self) -> Option<Self::Item> {
-        self.0.next().map(|(id, v)| (RangeId::from(id), v))
-    }
-
-    #[inline]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-
-    #[inline]
-    fn count(self) -> usize {
-        self.0.count()
-    }
-
-    #[inline]
-    fn last(self) -> Option<Self::Item> {
-        self.0.last().map(|(id, v)| (RangeId::from(id), v))
-    }
-
-    #[inline]
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.0.nth(n).map(|(id, v)| (RangeId::from(id), v))
-    }
-
-    #[inline]
-    fn fold<B, F>(self, init: B, mut f: F) -> B
-    where
-        F: FnMut(B, Self::Item) -> B,
-    {
-        self.0
-            .fold(init, |acc, (id, v)| f(acc, (RangeId::from(id), v)))
-    }
-}
-
-impl<V, I> ExactSizeIterator for MapIter<I>
-where
-    I: ExactSizeIterator<Item = (FlexId, V)>,
-{
-    #[inline]
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-}
-
-impl<V, I> FusedIterator for MapIter<I> where I: FusedIterator<Item = (FlexId, V)> {}
 
 /// 空間IDごとに値を持つマップ。
 ///
@@ -224,15 +141,15 @@ where
     pub fn get<'a, T: SpatialId + 'a>(
         &'a self,
         target: T,
-    ) -> MapIter<impl Iterator<Item = (FlexId, &'a V)> + 'a> {
-        MapIter::new(self.inner.get(target.flex_ids()))
+    ) -> IdIter<impl Iterator<Item = (FlexId, &'a V)> + 'a> {
+        IdIter::new(self.inner.get(target.flex_ids()))
     }
 
     /// 指定した空間（target）をツリーからくり抜き、削除された領域とその値を返す。
     ///
     /// 削除は呼び出した時点で済んでおり、返すイテレーターはテーブルを借用しない。
-    pub fn remove<T: SpatialId>(&mut self, target: T) -> MapIter<IntoIter<V>> {
-        MapIter::new(self.inner.remove(target.flex_ids()).into_iter())
+    pub fn remove<T: SpatialId>(&mut self, target: T) -> IdIter<IntoIter<V>> {
+        IdIter::new(self.inner.remove(target.flex_ids()).into_iter())
     }
 
     /// [`get`](Self::get) と異なり切り取りを行わず、target と重なった
@@ -240,24 +157,24 @@ where
     pub fn get_overlapping<T: SpatialId>(
         &self,
         target: T,
-    ) -> MapIter<impl Iterator<Item = (FlexId, &V)> + '_> {
-        MapIter::new(self.inner.get_overlapping([target]))
+    ) -> IdIter<impl Iterator<Item = (FlexId, &V)> + '_> {
+        IdIter::new(self.inner.get_overlapping([target]))
     }
 
     /// [`remove`](Self::remove) と異なり切り取りを行わず、target と重なった
     /// 空間IDと値をそのまま取り除いて返す。
     ///
     /// 削除は呼び出した時点で済んでおり、返すイテレーターはテーブルを借用しない。
-    pub fn remove_overlapping<T: SpatialId>(&mut self, target: T) -> MapIter<IntoIter<V>> {
-        MapIter::new(self.inner.remove_overlapping(target.flex_ids()).into_iter())
+    pub fn remove_overlapping<T: SpatialId>(&mut self, target: T) -> IdIter<IntoIter<V>> {
+        IdIter::new(self.inner.remove_overlapping(target.flex_ids()).into_iter())
     }
 
     /// 指定した空間IDと面で接している空間IDと値への参照を重複なく返す。入力された空間ID自身と重なる要素は除外する。
     pub fn spatial_face_neighbors<T: SpatialId>(
         &self,
         target: T,
-    ) -> MapIter<impl Iterator<Item = (FlexId, &V)> + '_> {
-        MapIter::new(self.inner.spatial_face_neighbors(target))
+    ) -> IdIter<impl Iterator<Item = (FlexId, &V)> + '_> {
+        IdIter::new(self.inner.spatial_face_neighbors(target))
     }
 
     /// 保持している [FlexId] の総数を返す。
@@ -304,8 +221,8 @@ where
     /// テーブルに保持されているすべての空間と値への参照のペアを返す。
     pub fn iter(
         &self,
-    ) -> MapIter<impl ExactSizeIterator<Item = (FlexId, &V)> + FusedIterator + Clone + '_> {
-        MapIter::new(self.inner.iter())
+    ) -> IdIter<impl ExactSizeIterator<Item = (FlexId, &V)> + FusedIterator + Clone + '_> {
+        IdIter::new(self.inner.iter())
     }
 }
 
@@ -348,10 +265,10 @@ impl<V: Eq + Hash + Clone> SpatialIdMap<V> {
 
 impl<V: Clone> IntoIterator for SpatialIdMap<V> {
     type Item = (RangeId, V);
-    type IntoIter = MapIter<IntoIter<V>>;
+    type IntoIter = IdIter<IntoIter<V>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        MapIter::new(self.inner.into_iter())
+        IdIter::new(self.inner.into_iter())
     }
 }
 
