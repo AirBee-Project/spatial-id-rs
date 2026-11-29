@@ -9,3 +9,4 @@ docsrs = [
     "--config",
     "env.RUSTC_BOOTSTRAP='1'",
 ]
+play = ["run", "-p", "playground"]

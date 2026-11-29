@@ -12,6 +12,7 @@ categories = ["science::geo", "data-structures", "no-std"]
 # docs/images は rustdoc が GitHub 上の画像を参照するため同梱しない（src/lib.rs の doc_image! を参照）
 exclude = [
     "/sample",
+    "/playground",
     "/docs/images",
     "/.github",
     "/.vscode",
@@ -28,6 +29,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 [workspace]
 members = [
     ".",
+    "playground",
 ]
 
 [workspace.package]
@@ -108,13 +110,6 @@ opt-level = 3
 
 [lib]
 bench = false
-
-# デモ用バイナリ。ファイル I/O を使うため std が要る。
-[[bin]]
-name = "spatial-id"
-path = "src/main.rs"
-required-features = ["std", "unstable"]
-
 
 [[bench]]
 name = "geometry_line"
