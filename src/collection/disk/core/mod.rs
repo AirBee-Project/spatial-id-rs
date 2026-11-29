@@ -1,5 +1,6 @@
 mod compact;
 mod edit;
+mod impls;
 mod iter;
 mod leaves;
 mod meta_page;
@@ -11,7 +12,7 @@ use self::{edit::Op, leaves::Leaves, meta_page::MetaPage, node::Node, node_page:
 use crate::collection::disk::{DiskValue, IoStats, io::PagedFile, page::Page, page::PageId};
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
-use crate::{AllowedIntervals, DiskError, Error, FlexId};
+use crate::{AllowedIntervals, Error, FlexId, StorageError};
 use crate::{RangeId, SingleId, ZoomLevel};
 use alloc::{boxed::Box, vec::Vec};
 use core::{marker::PhantomData, mem};
@@ -61,7 +62,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 Self::write_meta_page(&file, &MetaPage::new(0, [None, None], value_type)).await?;
                 (0, [None, None])
             }
-            None => return Err(DiskError::Corrupt.into()),
+            None => return Err(StorageError::Corrupt.into()),
         };
 
         Ok(FlexTreeCore {
@@ -152,10 +153,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// [`get_overlapping`](Self::get_overlapping) と同じ領域と値を同じ順に返すが、ページを同期的に読みながら 1 件ずつ返す。
     pub fn get_overlapping_sync(&self, targets: &[RangeId]) -> Iter<'_, V> {
-        // 全体が対象なら、Node ごとの交差判定を省いて全件を辿る
-        let targets = (!targets.contains(&RangeId::WHOLE))
-            .then(|| OverlapTargets::new(targets.iter().copied()));
-        Iter::new(self, targets)
+        Iter::new(self, Self::overlap_targets(targets))
+    }
+
+    /// `targets` と重なる領域だけを辿るための判定。全体が対象なら [`None`] を返し、Node ごとの交差判定を省いて全件を辿らせる。
+    fn overlap_targets(targets: &[RangeId]) -> Option<OverlapTargets> {
+        (!targets.contains(&RangeId::WHOLE)).then(|| OverlapTargets::new(targets.iter().copied()))
     }
 
     /// 値を持つ領域と値を、ページ単位で同期的に読み出しながら返すイテレーター。
@@ -231,7 +234,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         this: FlexId,
         target: &FlexId,
         found: &mut Vec<(FlexId, V)>,
-    ) -> Result<(), DiskError> {
+    ) -> Result<(), StorageError> {
         let Some(overlap) = this.intersection(target) else {
             return Ok(());
         };
@@ -301,11 +304,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
     async fn visit_leaves(
         &self,
         allow: impl Fn(&FlexId) -> bool,
-        mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), DiskError>,
-    ) -> Result<(), DiskError> {
+        mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
         let mut leaves = Leaves::new(self.roots, &allow);
+        let file = &self.file;
         while let Some(leaf) = leaves
-            .next(&allow, async |ids| self.file.read_many(ids).await)
+            .next(&allow, |ids| async move { file.read_many(&ids).await })
             .await
         {
             let (id, value) = leaf?;
@@ -315,7 +319,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// 世代 `generation` のメタページに今のルートを書き、永続化する。
-    async fn write_meta(&mut self, generation: u64) -> Result<(), DiskError> {
+    async fn write_meta(&mut self, generation: u64) -> Result<(), StorageError> {
         let meta = MetaPage::new(generation, self.roots, self.value_type);
         Self::write_meta_page(&self.file, &meta).await?;
         self.generation = generation;
@@ -324,7 +328,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// `meta` をメタページに書き、永続化する。
-    async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), DiskError> {
+    async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), StorageError> {
         let (page_id, page) = meta.encode();
         file.write(page_id, page).await?;
         file.sync().await
@@ -335,7 +339,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         &mut self,
         target: impl IntoIterator<Item = FlexId>,
         mut op: Op<'_, V>,
-    ) -> Result<(), DiskError> {
+    ) -> Result<(), StorageError> {
         // 前の編集が途中で失敗して、書かずに残ったページを捨てる
         self.unwritten.clear();
         // 書き足すたびに古くなったページもキャッシュに残り続けるので、上限を超えたらまとめて捨てる
@@ -398,7 +402,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// ページ `page_id` の Node を読み出す。
-    async fn read_page(&self, page_id: PageId) -> Result<Node, DiskError> {
+    async fn read_page(&self, page_id: PageId) -> Result<Node, StorageError> {
         NodePage::read(&*self.file.read(page_id).await?)
     }
 }

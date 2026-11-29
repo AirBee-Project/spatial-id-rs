@@ -88,11 +88,25 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
     }
 
     fn start(&mut self) -> Result<QueryIter<'a, V>, Error> {
+        self.prepare()?;
+        self.query.stream_within(self.targets.clone(), &self.token)
+    }
+
+    /// [`start`](Self::start) と同じく評価を始めるが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
+    async fn start_async(&mut self) -> Result<QueryIter<'a, V>, Error> {
+        self.prepare()?;
+        self.query
+            .stream_within_async(self.targets.clone(), self.token.clone())
+            .await
+    }
+
+    /// 評価を始める前に、Query を検証し、切り取りに使う範囲を用意する。
+    fn prepare(&mut self) -> Result<(), Error> {
         self.query.validate()?;
         if self.clip && !self.whole {
             self.clipper = Some(self.targets.iter().copied().collect());
         }
-        self.query.stream_within(self.targets.clone(), &self.token)
+        Ok(())
     }
 }
 
@@ -107,20 +121,69 @@ impl<V: SafeValue + 'static> Iterator for QueryOutput<'_, V> {
     }
 }
 
-impl<V: SafeValue + 'static> QueryOutput<'_, V> {
-    fn next_flex(&mut self) -> Option<Result<(FlexId, V), Error>> {
-        if self.stream.is_none() {
-            if self.finished {
-                return None;
-            }
-            match self.start() {
-                Ok(stream) => self.stream = Some(stream),
-                Err(e) => {
-                    self.finished = true;
-                    return Some(Err(e));
-                }
+impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
+    /// [`Iterator::next`] と同じ要素を返すが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
+    ///
+    /// 最初の呼び出しで、全ての入力源から評価に要る範囲を非同期に読む。そのあとの演算と、2 件目からの要素は同期で返す。
+    /// ネットワーク越しに読む入力源のように、[`Source::read`](crate::query::Source::read) では読めない入力源を評価するときに使う。
+    ///
+    /// ```
+    /// # use spatial_id::collection::mem::SpatialIdMap;
+    /// # use spatial_id::query::Source;
+    /// # async fn run() -> Result<(), spatial_id::Error> {
+    /// # let table = SpatialIdMap::<u32>::new();
+    /// let mut map = SpatialIdMap::new();
+    /// let query = table.query().filter_values(|v| (10..20).contains(v));
+    /// let mut output = query.get(..);
+    /// while let Some(item) = output.next_async().await {
+    ///     let (id, value) = item?;
+    ///     map.insert(id, value);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # エラー
+    ///
+    /// [`Iterator::next`] と同じ。
+    pub async fn next_async(&mut self) -> Option<Result<(RangeId, V), Error>> {
+        Some(
+            self.next_flex_async()
+                .await?
+                .map(|(id, value)| (RangeId::from(id), value)),
+        )
+    }
+
+    /// [`next_flex`](Self::next_flex) と同じ要素を返すが、評価を [`start_async`](Self::start_async) で始める。
+    async fn next_flex_async(&mut self) -> Option<Result<(FlexId, V), Error>> {
+        if self.stream.is_none() && !self.finished {
+            let stream = self.start_async().await;
+            if let Err(e) = self.begin(stream) {
+                return Some(Err(e));
             }
         }
+        self.pull()
+    }
+
+    fn next_flex(&mut self) -> Option<Result<(FlexId, V), Error>> {
+        if self.stream.is_none() && !self.finished {
+            let stream = self.start();
+            if let Err(e) = self.begin(stream) {
+                return Some(Err(e));
+            }
+        }
+        self.pull()
+    }
+
+    /// 評価を始めた結果 `stream` を受け取る。失敗したら、以降は何も返さないようにしてそのエラーを返す。
+    fn begin(&mut self, stream: Result<QueryIter<'a, V>, Error>) -> Result<(), Error> {
+        let stream = stream.inspect_err(|_| self.finished = true)?;
+        self.stream = Some(stream);
+        Ok(())
+    }
+
+    /// 始めた評価から、`targets` の中にある部分を 1 件取り出す。始めていなければ [`None`]。
+    fn pull(&mut self) -> Option<Result<(FlexId, V), Error>> {
         loop {
             if let Some(piece) = self.pending.pop() {
                 return Some(Ok(piece));

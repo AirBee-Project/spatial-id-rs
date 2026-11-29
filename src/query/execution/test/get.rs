@@ -251,7 +251,7 @@ struct FailingSource;
 impl crate::Source for FailingSource {
     type Value = u32;
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         _targets: &[crate::RangeId],
         _token: &crate::CancellationToken,

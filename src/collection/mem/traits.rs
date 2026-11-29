@@ -7,7 +7,7 @@ use crate::{Error, FlexId, RangeId, SpatialIdMap, SpatialIdSet};
 impl Source for SpatialIdSet {
     type Value = ();
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
         _token: &CancellationToken,
@@ -22,7 +22,7 @@ where
 {
     type Value = V;
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
         _token: &CancellationToken,

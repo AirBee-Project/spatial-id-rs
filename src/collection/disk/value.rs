@@ -1,4 +1,4 @@
-use crate::DiskError;
+use crate::StorageError;
 use alloc::{string::String, vec::Vec};
 
 /// [`SpatialIdMap`](super::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
@@ -8,11 +8,11 @@ pub trait DiskValue: Clone {
 
     /// 自身のバイト列を返す。
     /// バイト列は [`SpatialIdMap::MAX_VALUE_LEN`](super::SpatialIdMap::MAX_VALUE_LEN) バイト以下にすること。
-    /// 超える値は書き込むときに [`DiskError::ValueTooLarge`] になる。
+    /// 超える値は書き込むときに [`StorageError::ValueTooLarge`] になる。
     fn encode(&self) -> impl AsRef<[u8]>;
 
-    /// [`encode`](Self::encode) の逆。値として不正なバイト列なら [`DiskError::Corrupt`] を返す。
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError>;
+    /// [`encode`](Self::encode) の逆。値として不正なバイト列なら [`StorageError::Corrupt`] を返す。
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError>;
 }
 
 impl DiskValue for () {
@@ -24,11 +24,11 @@ impl DiskValue for () {
         []
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
         if bytes.is_empty() {
             Ok(())
         } else {
-            Err(DiskError::Corrupt)
+            Err(StorageError::Corrupt)
         }
     }
 }
@@ -44,11 +44,11 @@ macro_rules! impl_disk_value_for_int {
                 self.to_be_bytes()
             }
 
-            fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
+            fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
                 bytes
                     .try_into()
                     .map(<$int>::from_be_bytes)
-                    .map_err(|_| DiskError::Corrupt)
+                    .map_err(|_| StorageError::Corrupt)
             }
         }
     )*};
@@ -65,11 +65,11 @@ impl DiskValue for bool {
         [u8::from(*self)]
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
         match bytes {
             [0] => Ok(false),
             [1] => Ok(true),
-            _ => Err(DiskError::Corrupt),
+            _ => Err(StorageError::Corrupt),
         }
     }
 }
@@ -83,8 +83,8 @@ impl<const N: usize> DiskValue for [u8; N] {
         self
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
-        bytes.try_into().map_err(|_| DiskError::Corrupt)
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
+        bytes.try_into().map_err(|_| StorageError::Corrupt)
     }
 }
 
@@ -97,7 +97,7 @@ impl DiskValue for Vec<u8> {
         self
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
         Ok(bytes.to_vec())
     }
 }
@@ -111,7 +111,7 @@ impl DiskValue for String {
         self.as_bytes()
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DiskError> {
-        String::from_utf8(bytes.to_vec()).map_err(|_| DiskError::Corrupt)
+    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
+        String::from_utf8(bytes.to_vec()).map_err(|_| StorageError::Corrupt)
     }
 }

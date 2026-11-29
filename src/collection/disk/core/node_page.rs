@@ -1,5 +1,5 @@
 use super::node::{Node, NodeKind};
-use crate::DiskError;
+use crate::StorageError;
 use crate::collection::disk::page::{Page, PageId};
 use alloc::{boxed::Box, vec::Vec};
 use core::mem;
@@ -27,20 +27,20 @@ impl NodePage {
     pub(super) const BODY_LEN: usize = Page::CAPACITY - 2;
 
     /// `page` に書いた NodePage から Node を読み出す。
-    pub(super) fn read(page: &Page) -> Result<Node, DiskError> {
+    pub(super) fn read(page: &Page) -> Result<Node, StorageError> {
         page.try_head_as::<Self>()?.decode()
     }
 
     /// この NodePage から Node を読み出す。
-    pub(super) fn decode(&self) -> Result<Node, DiskError> {
+    pub(super) fn decode(&self) -> Result<Node, StorageError> {
         let head = self.head.get();
         let len = usize::from(head & 0xFFF);
         let kind = NodeKind::try_from((head >> 12) as u8 & 0b111)?;
         // split はルートが RefPage のページを作らない。許すと自身を指すページで読み続けてしまう
         if kind == NodeKind::RefPage {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
-        let bytes = self.body.get(..len).ok_or(DiskError::Corrupt)?;
+        let bytes = self.body.get(..len).ok_or(StorageError::Corrupt)?;
         Node::decode(kind, bytes)
     }
 

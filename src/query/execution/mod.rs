@@ -1,11 +1,13 @@
 use super::Query;
-use super::query_iter::QueryIter;
-use super::traits::{Source, UnaryOperator};
+use super::query_iter::{BoxFuture, QueryIter};
+use super::traits::UnaryOperator;
 use crate::query::Node;
 use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
 use crate::{Error, QueryError, RangeId};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
+use futures_util::{StreamExt, future};
 
 mod output;
 mod targets;
@@ -336,40 +338,6 @@ impl<V: SafeValue + 'static> Query<V> {
     }
 }
 
-/// 単項演算の並びを順に適用する。
-pub(crate) fn run_unary_chain<'a, V: SafeValue + 'static>(
-    ops: &'a [impl core::borrow::Borrow<dyn UnaryOperator<V>>],
-    mut stream: QueryIter<'a, V>,
-    token: &CancellationToken,
-) -> Result<QueryIter<'a, V>, Error> {
-    for op in ops {
-        if token.is_cancelled() {
-            return Err(Error::Query(QueryError::Cancelled));
-        }
-
-        stream = op.borrow().run(stream)?;
-    }
-    Ok(stream)
-}
-
-/// 入力源から `bounds` と重なる要素を読み出し、読みながら `token` のキャンセルを確かめる列を返す。
-fn read_source<'a, V: SafeValue + 'static>(
-    source: &'a dyn Source<Value = V>,
-    bounds: &[RangeId],
-    token: &CancellationToken,
-) -> Result<QueryIter<'a, V>, Error> {
-    let stream = source.read_flex_ids(bounds, token)?;
-    if token.is_never() {
-        return Ok(stream);
-    }
-    let token = token.clone();
-    let mut counter = 0u32;
-    Ok(QueryIter::new(stream.map(move |item| {
-        token.check_amortized(&mut counter)?;
-        item
-    })))
-}
-
 impl<V: SafeValue + 'static> Query<V> {
     /// 検証を行わずに、出力領域 `bounds` を得るのに必要な部分だけを評価した列を返す。
     ///
@@ -387,23 +355,20 @@ impl<V: SafeValue + 'static> Query<V> {
         }
 
         match &self.0 {
-            Node::Source(s) => read_source(&**s, &bounds, token),
+            Node::Source(s) => {
+                let stream = s.read(&bounds, token)?;
+                if token.is_never() {
+                    return Ok(stream);
+                }
+                Ok(QueryIter::new(stream.map(token.checker())))
+            }
             Node::Unary(ops, input) => {
-                let mut req = bounds;
-                for op in ops.iter().rev() {
-                    let mut next = Vec::with_capacity(req.len());
-                    for r in req {
-                        op.reverse_target(r, &mut next);
-                    }
-                    next.sort_unstable();
-                    next.dedup();
-                    req = next;
-                    if req.is_empty() {
-                        return Ok(QueryIter::new(core::iter::empty()));
-                    }
+                let req = Self::input_bounds(ops, bounds);
+                if req.is_empty() {
+                    return Ok(QueryIter::new(core::iter::empty()));
                 }
                 let input_stream = input.stream_within(req, token)?;
-                run_unary_chain(ops, input_stream, token)
+                Self::run_unary_chain(ops, input_stream, token)
             }
             Node::Binary(op, lhs, rhs) => {
                 let lhs_bounds = bounds.clone();
@@ -422,5 +387,112 @@ impl<V: SafeValue + 'static> Query<V> {
             }
             Node::Error(e) => Err(e.clone()),
         }
+    }
+
+    /// [`stream_within`](Self::stream_within) と同じ列を、入力源を [`Source::read_async`](crate::query::Source::read_async) で読んで組み立てる。
+    ///
+    /// 入力源の列は、演算に渡す前に全て読む。二項演算の左右は並行に読む。
+    pub(crate) fn stream_within_async<'a>(
+        &'a self,
+        bounds: Vec<RangeId>,
+        token: CancellationToken,
+    ) -> BoxFuture<'a, Result<QueryIter<'a, V>, Error>> {
+        Box::pin(async move {
+            if token.is_cancelled() {
+                return Err(Error::Query(QueryError::Cancelled));
+            }
+            if bounds.is_empty() {
+                return Ok(QueryIter::new(core::iter::empty()));
+            }
+
+            match &self.0 {
+                Node::Source(s) => {
+                    let mut stream = s.read_async(&bounds, &token);
+                    if !token.is_never() {
+                        stream = Box::pin(stream.map(token.checker()));
+                    }
+                    let mut items = Vec::new();
+                    while let Some(item) = stream.next().await {
+                        // 失敗した位置で列を終える。同期の評価と同じく、エラーは読んだ要素のあとに返す
+                        let failed = item.is_err();
+                        items.push(item);
+                        if failed {
+                            break;
+                        }
+                    }
+                    Ok(QueryIter::new(items.into_iter()))
+                }
+                Node::Unary(ops, input) => {
+                    let req = Self::input_bounds(ops, bounds);
+                    if req.is_empty() {
+                        return Ok(QueryIter::new(core::iter::empty()));
+                    }
+                    let input_stream = input.stream_within_async(req, token.clone()).await?;
+                    Self::run_unary_chain(ops, input_stream, &token)
+                }
+                Node::Binary(op, lhs, rhs) => {
+                    // 片方が失敗したら、もう片方は drop して読むのを止める
+                    let (l, r) = future::try_join(
+                        lhs.stream_within_async(bounds.clone(), token.clone()),
+                        rhs.stream_within_async(bounds, token.clone()),
+                    )
+                    .await?;
+                    op.run(l, r)
+                }
+                Node::Error(e) => Err(e.clone()),
+            }
+        })
+    }
+
+    /// 入れ子の Query を入力源として読む。[`validate`](Self::validate) は入力源の中まで辿らないので、ここで検証してから評価する。
+    pub(crate) fn stream_validated<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, V>, Error> {
+        self.validate()?;
+        self.stream_within(targets.to_vec(), token)
+    }
+
+    /// [`stream_validated`](Self::stream_validated) と同じ列を、入力源を非同期に読んで組み立てる。
+    pub(crate) fn stream_validated_async<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> BoxFuture<'a, Result<QueryIter<'a, V>, Error>> {
+        let (targets, token) = (targets.to_vec(), token.clone());
+        Box::pin(async move {
+            self.validate()?;
+            self.stream_within_async(targets, token).await
+        })
+    }
+
+    /// 単項演算の並びを順に適用する。
+    fn run_unary_chain<'a>(
+        ops: &'a [impl core::borrow::Borrow<dyn UnaryOperator<V>>],
+        mut stream: QueryIter<'a, V>,
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, V>, Error> {
+        for op in ops {
+            if token.is_cancelled() {
+                return Err(Error::Query(QueryError::Cancelled));
+            }
+
+            stream = op.borrow().run(stream)?;
+        }
+        Ok(stream)
+    }
+
+    /// 単項演算の並び `ops` が出力領域 `bounds` を得るのに要る入力領域。
+    fn input_bounds(ops: &[Box<dyn UnaryOperator<V>>], bounds: Vec<RangeId>) -> Vec<RangeId> {
+        ops.iter().rev().fold(bounds, |req, op| {
+            let mut next = Vec::with_capacity(req.len());
+            for r in req {
+                op.reverse_target(r, &mut next);
+            }
+            next.sort_unstable();
+            next.dedup();
+            next
+        })
     }
 }
