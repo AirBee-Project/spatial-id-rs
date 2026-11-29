@@ -5,6 +5,7 @@ use crate::query::Node;
 use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
 use crate::{Error, QueryError, RangeId};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 mod output;
@@ -389,18 +390,9 @@ impl<V: SafeValue + 'static> Query<V> {
         match &self.0 {
             Node::Source(s) => read_source(&**s, &bounds, token),
             Node::Unary(ops, input) => {
-                let mut req = bounds;
-                for op in ops.iter().rev() {
-                    let mut next = Vec::with_capacity(req.len());
-                    for r in req {
-                        op.reverse_target(r, &mut next);
-                    }
-                    next.sort_unstable();
-                    next.dedup();
-                    req = next;
-                    if req.is_empty() {
-                        return Ok(QueryIter::new(core::iter::empty()));
-                    }
+                let req = Self::input_bounds(ops, bounds);
+                if req.is_empty() {
+                    return Ok(QueryIter::new(core::iter::empty()));
                 }
                 let input_stream = input.stream_within(req, token)?;
                 run_unary_chain(ops, input_stream, token)
@@ -422,5 +414,18 @@ impl<V: SafeValue + 'static> Query<V> {
             }
             Node::Error(e) => Err(e.clone()),
         }
+    }
+
+    /// 単項演算の並び `ops` が出力領域 `bounds` を得るのに要る入力領域。
+    fn input_bounds(ops: &[Box<dyn UnaryOperator<V>>], bounds: Vec<RangeId>) -> Vec<RangeId> {
+        ops.iter().rev().fold(bounds, |req, op| {
+            let mut next = Vec::with_capacity(req.len());
+            for r in req {
+                op.reverse_target(r, &mut next);
+            }
+            next.sort_unstable();
+            next.dedup();
+            next
+        })
     }
 }
