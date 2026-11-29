@@ -19,8 +19,6 @@
 | `cargo play`          | 全 feature と tokio を有効にして [playground/src/main.rs](playground/src/main.rs) を実行する             |
 | `cargo docsrs --open` | docs.rs と同じ設定（全 feature と `--cfg docsrs`）でドキュメントを作り、各 API に要る feature も表示する |
 
-`playground` は公開しないクレートなので、ライブラリの依存は増えない。feature を追加したら [playground/Cargo.toml](playground/Cargo.toml) にも足す。試すために書き換えた `main.rs` はコミットしない。
-
 ## コミットメッセージ
 
 [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。リリース時のバージョンと [CHANGELOG.md](CHANGELOG.md) は `main` のコミットメッセージから自動生成されるため、PR のすべてのコミットが対象で、CI（commitlint）で検証される。
