@@ -5,6 +5,8 @@
 /// 地理空間座標の計算で使用される各種の代表的な定数。
 pub(crate) mod constants;
 
+pub(crate) mod plane;
+
 pub(crate) mod point;
 
 pub(crate) mod shape;

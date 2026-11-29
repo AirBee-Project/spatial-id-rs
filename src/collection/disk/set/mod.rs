@@ -1,4 +1,4 @@
-use crate::collection::{IdIter, disk::core::FlexTreeCore};
+use crate::collection::{IdIter, disk::IoStats, disk::core::FlexTreeCore};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::FusedIterator;
 use std::path::Path;
@@ -114,6 +114,16 @@ impl SpatialIdSet {
     /// 集合が空かどうかを判定する。
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
+    }
+
+    /// 開いてからの I/O の累計を返す。
+    pub fn stats(&self) -> IoStats {
+        self.inner.stats()
+    }
+
+    /// ファイルの大きさ（バイト）を返す。どこからも参照されなくなったページも、[`compact`](Self::compact) するまでは含む。
+    pub fn file_size(&self) -> u64 {
+        self.inner.file_size()
     }
 
     /// 集合が保持するすべての空間IDを、ページ単位で同期的に読み出しながら返す。

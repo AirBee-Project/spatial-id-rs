@@ -41,6 +41,8 @@ rust-version = "1.95"
 [dependencies]
 # デフォルトで必要なもの
 hashbrown = "0.17.1"
+i_overlay = { version = "9.2.0", default-features = false, optional = true }
+i_triangle = { version = "0.51.0", default-features = false, optional = true }
 libm = "0.2.16"
 triomphe = { version = "0.1.17", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
@@ -69,7 +71,7 @@ rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = ["dep:serde", "dep:serde_json"]
+unstable = ["dep:serde", "dep:serde_json", "dep:i_overlay", "dep:i_triangle"]
 disk = [
     "std",
     "unstable",
@@ -238,6 +240,12 @@ name = "query_workflow_risk_diffusion"
 path = "benches/query/workflow/risk_diffusion.rs"
 harness = false
 required-features = ["rayon", "unstable"]
+
+[[bench]]
+name = "disk_insert"
+path = "benches/disk/insert.rs"
+harness = false
+required-features = ["disk"]
 
 [[example]]
 name = "map_json"
