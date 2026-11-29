@@ -13,5 +13,3 @@ pub use self::iter::{FlexEntry, IdIter};
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use self::mem::set;
-#[allow(unused_imports)]
-pub(crate) use self::mem::{core, traits};

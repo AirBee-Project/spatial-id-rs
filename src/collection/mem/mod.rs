@@ -1,9 +1,12 @@
 //! メモリ上で空間IDを保持・操作するコレクション。
 
-pub(crate) mod core;
-pub(crate) mod map;
+mod core;
+mod map;
+#[cfg(test)]
 pub(crate) mod set;
-pub(crate) mod traits;
+#[cfg(not(test))]
+mod set;
+mod traits;
 
 pub use self::core::IntoIter;
 pub use map::SpatialIdMap;

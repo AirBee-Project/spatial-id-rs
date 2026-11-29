@@ -1,5 +1,5 @@
+use super::core::{FlexTreeCore, IntoIter};
 use crate::collection::IdIter;
-use crate::collection::core::{FlexTreeCore, IntoIter};
 use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::{FusedIterator, Map};
 pub(crate) mod convert;
@@ -21,7 +21,7 @@ mod tests;
 /// - 空間ごとに値を持たせたい場合は [`SpatialIdMap`](crate::SpatialIdMap) を使用する。
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct SpatialIdSet {
-    pub(in crate::collection) inner: FlexTreeCore<()>,
+    pub(in crate::collection::mem) inner: FlexTreeCore<()>,
 }
 
 impl SpatialIdSet {

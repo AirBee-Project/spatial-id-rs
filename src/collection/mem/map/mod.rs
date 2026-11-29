@@ -1,5 +1,5 @@
+use super::core::{FlexTreeCore, IntoIter};
 use crate::collection::IdIter;
-use crate::collection::core::{FlexTreeCore, IntoIter};
 use alloc::collections::BTreeSet;
 #[cfg(feature = "unstable")]
 use core::hash::Hash;
@@ -25,7 +25,7 @@ use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpatialIdMap<V> {
-    pub(in crate::collection) inner: FlexTreeCore<V>,
+    pub(in crate::collection::mem) inner: FlexTreeCore<V>,
 }
 
 impl<V> Default for SpatialIdMap<V> {
