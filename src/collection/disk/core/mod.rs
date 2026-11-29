@@ -140,9 +140,17 @@ impl<V: DiskValue> FlexTreeCore<V> {
         Ok(found)
     }
 
+    /// [`get_overlapping`](Self::get_overlapping) と同じ領域と値を同じ順に返すが、ページを同期的に読みながら 1 件ずつ返す。
+    pub fn get_overlapping_sync(&self, targets: &[RangeId]) -> Iter<'_, V> {
+        // 全体が対象なら、Node ごとの交差判定を省いて全件を辿る
+        let targets = (!targets.contains(&RangeId::WHOLE))
+            .then(|| OverlapTargets::new(targets.iter().copied()));
+        Iter::new(self, targets)
+    }
+
     /// 値を持つ領域と値を、ページ単位で同期的に読み出しながら返すイテレーター。
     pub fn iter(&self) -> Iter<'_, V> {
-        Iter::new(self)
+        Iter::new(self, None)
     }
 
     /// ここまでの変更をファイルに残す。
