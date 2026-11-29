@@ -1,7 +1,7 @@
 //! 使われていないページを詰め、生きているページを木の行きがけ順に並べ直す。
 
 use super::{FlexTreeCore, MetaPage, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, io::Page, io::PageId};
+use crate::collection::disk::{DiskValue, page::Page, page::PageId};
 use crate::{DiskError, Error};
 use alloc::vec::Vec;
 use std::collections::{HashMap, HashSet};

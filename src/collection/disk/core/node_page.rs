@@ -1,6 +1,6 @@
 use super::node::{Node, NodeKind};
 use crate::DiskError;
-use crate::collection::disk::io::{Page, PageId};
+use crate::collection::disk::page::{Page, PageId};
 use alloc::{boxed::Box, vec::Vec};
 use core::mem;
 use zerocopy::byteorder::{BigEndian, U16};

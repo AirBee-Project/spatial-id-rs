@@ -5,7 +5,7 @@ mod value;
 
 pub(crate) use self::value::EncodedValue;
 use self::{branch::RawBranch, ref_page::RawRefPage, skip::RawLongSkip, skip::RawShortSkip};
-use crate::collection::disk::io::PageId;
+use crate::collection::disk::page::PageId;
 use crate::id::dimension::{Dimension, DimensionSet};
 use crate::id::relative_flex_id::{RelativeFlexId, ShortRelativeFlexId};
 use crate::{DiskError, FlexId};

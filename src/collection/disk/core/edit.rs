@@ -1,5 +1,5 @@
 use super::{FlexTreeCore, node::EncodedValue, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, io::PageId};
+use crate::collection::disk::{DiskValue, page::PageId};
 use crate::id::dimension::{Dimension, DimensionSet};
 use crate::{DiskError, FlexId};
 use alloc::{boxed::Box, vec::Vec};
