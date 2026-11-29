@@ -37,6 +37,8 @@ mod tests;
 #[doc = doc_image!("polygon", "docs/images/polygon.jpg")]
 pub struct Polygon {
     vertices: Vec<Coordinate>,
+    #[cfg(feature = "unstable")]
+    holes: Vec<Vec<Coordinate>>,
 }
 
 impl Polygon {
@@ -82,7 +84,11 @@ impl Polygon {
         let (_, pts_2d) = PlaneFrame::with_projected(&vertices, eps)?;
         Vec2::validate_ring(&pts_2d, eps)?;
 
-        Ok(Self { vertices })
+        Ok(Self {
+            vertices,
+            #[cfg(feature = "unstable")]
+            holes: Vec::new(),
+        })
     }
 
     /// 2 つの [Polygon] が同一平面上にあるかを、デフォルト許容誤差（[`Epsilon::DEFAULT`]）で判定する。
@@ -177,9 +183,81 @@ impl Polygon {
             .collect()
     }
 
+    /// 指定した複数の穴（内周リング）をあけた新しい [Polygon] を、デフォルト許容誤差（[`Epsilon::DEFAULT`]）で作成する。
+    ///
+    /// 重なりや辺の接触がある穴同士は統合され、穴の中に発生する島も埋められる。
+    /// 既存の穴がある場合はそれらも合わせて統合される。
+    ///
+    /// # エラー
+    /// - `self` と同一平面上にない穴がある場合は [`GeometryError::PolygonNotCoplanar`] を返す。
+    /// - 穴が外周の境界に接触している、または外周からはみ出している場合（外周を完全に包む場合を含む）は
+    ///   [`GeometryError::HoleOutsideExterior`] を返す。
+    /// - 統合した穴がリングとして不正な場合は、[`Polygon::new_epsilon`] と同じエラー
+    ///   （[`GeometryError::PolygonSelfIntersecting`] など）を返す。
+    /// - 統合した穴の頂点を [Coordinate] に変換できない場合は、その変換のエラーを返す。
+    ///
+    /// どちらの `index` も引数 `holes` での位置（0 始まり）を表す。
+    #[cfg(feature = "unstable")]
+    pub fn with_holes(&self, holes: &[Polygon]) -> Result<Self, Error> {
+        self.with_holes_epsilon(holes, Epsilon::DEFAULT)
+    }
+
+    /// 指定した複数の穴（内周リング）をあけた新しい [Polygon] を、指定した許容誤差で作成する。
+    ///
+    /// 許容誤差より狭い隙間で離れた穴も統合する。
+    ///
+    /// # エラー
+    /// [`Polygon::with_holes`] と同じ。
+    #[cfg(feature = "unstable")]
+    pub fn with_holes_epsilon(&self, holes: &[Polygon], epsilon: Epsilon) -> Result<Self, Error> {
+        if holes.is_empty() {
+            return Ok(self.clone());
+        }
+
+        let eps = epsilon.as_meters();
+        let (frame, outer) = PlaneFrame::with_projected(&self.vertices, eps)?;
+        let project =
+            |ring: &[Coordinate]| -> Vec<Vec2> { ring.iter().map(|&c| frame.project(c)).collect() };
+
+        let mut rings = Vec::with_capacity(holes.len() + self.holes.len());
+        for (index, hole) in holes.iter().enumerate() {
+            if !hole.vertices.iter().all(|&c| frame.distance(c) <= eps) {
+                return Err(GeometryError::PolygonNotCoplanar { index }.into());
+            }
+            let ring = project(&hole.vertices);
+            if !Vec2::ring_is_strictly_inside(&ring, &outer, eps) {
+                return Err(GeometryError::HoleOutsideExterior { index }.into());
+            }
+            rings.push(ring);
+        }
+        // 既存の穴は作成時に検証済みなので、検証せずに統合へ加える。
+        rings.extend(self.holes.iter().map(|hole| project(hole)));
+
+        // 新しい穴は外周から eps より離れていて、統合で広がるのは eps / 2 以内なので、
+        // 統合後の穴は外周の内側に収まる。既存の穴が今より小さい eps で作られていた場合は、この限りではない。
+        let holes = Self::union_filling_holes(rings.into_iter(), eps)
+            .into_iter()
+            .map(|ring| {
+                Vec2::validate_ring(&ring, eps)?;
+                ring.into_iter().map(|pt| frame.unproject(pt)).collect()
+            })
+            .collect::<Result<_, Error>>()?;
+
+        Ok(Self {
+            vertices: self.vertices.clone(),
+            holes,
+        })
+    }
+
     /// [Polygon]を構成する点を返す。
     pub fn vertices(&self) -> &Vec<Coordinate> {
         &self.vertices
+    }
+
+    /// [Polygon] の穴（内周リング）のリストを返す。
+    #[cfg(feature = "unstable")]
+    pub fn holes(&self) -> &[Vec<Coordinate>] {
+        &self.holes
     }
 
     /// 平面上のリング群の和をとり、穴を埋めた外周だけを返す。
