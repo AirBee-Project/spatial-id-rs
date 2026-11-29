@@ -2,10 +2,6 @@
 //!
 //! 時間は criterion で測る。1件あたりのページの読み書きと往復の回数、compact する前と後のファイルの大きさは標準エラーに出す。
 
-#[path = "../spatial_id_set/patterns.rs"]
-#[allow(dead_code)]
-mod patterns;
-
 use compio::runtime::Runtime;
 use criterion::{
     BenchmarkId, Criterion, SamplingMode, Throughput, criterion_group, criterion_main,
@@ -22,10 +18,10 @@ const BASE_COUNT: usize = 100_000;
 
 type Entries = Vec<(RangeId, u32)>;
 
-/// `bldg_risk.json` の空間IDと値を、ファイルに書かれた順に読む。
+/// `sample/riskmap/{name}_risk.json` の空間IDと値を、ファイルに書かれた順に読む。
 ///
 /// `mem::SpatialIdMap` を経由すると読み込みの時点で結合されて順序も変わるので、JSON から直接読む。
-fn bldg_entries() -> Entries {
+fn sample_entries(name: &str) -> Entries {
     #[derive(Deserialize)]
     struct Envelope {
         data: Vec<Data>,
@@ -47,8 +43,9 @@ fn bldg_entries() -> Entries {
         [v[0], *v.last().unwrap()]
     }
 
-    let json = std::fs::read_to_string("sample/riskmap/bldg_risk.json")
-        .expect("sample/riskmap/bldg_risk.json をワークスペースのルートから読めること");
+    let path = format!("sample/riskmap/{name}_risk.json");
+    let json = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("{path} をワークスペースのルートから読めること: {err}"));
     let envelope: Envelope = serde_json::from_str(&json).unwrap();
     let data = &envelope.data[0];
     data.ids
@@ -57,13 +54,6 @@ fn bldg_entries() -> Entries {
             let range = RangeId::new(id.z, pair(&id.f), pair(&id.x), pair(&id.y)).unwrap();
             (range, data.value[id.r#ref])
         })
-        .collect()
-}
-
-fn pattern_entries(pattern: patterns::PatternFn, count: usize) -> Entries {
-    pattern(patterns::Z, count)
-        .into_iter()
-        .map(|id| (RangeId::from(id), 1))
         .collect()
 }
 
@@ -123,12 +113,15 @@ fn report_fill(runtime: &Runtime, label: &str, entries: &[(RangeId, u32)]) {
 /// 空のファイルへ N 件を入れる。
 fn bench_fill(c: &mut Criterion) {
     let runtime = Runtime::new().unwrap();
-    let bldg = bldg_entries();
+    let samples = [
+        ("Bldg", sample_entries("bldg")),
+        ("Tran", sample_entries("tran")),
+    ];
     let mut cases: Vec<(&str, Entries)> = Vec::new();
     for &count in COUNTS {
-        cases.push(("Dense", pattern_entries(patterns::dense_cluster, count)));
-        cases.push(("Sparse", pattern_entries(patterns::sparse_random, count)));
-        cases.push(("Bldg", bldg[..count].to_vec()));
+        for (name, entries) in &samples {
+            cases.push((name, entries[..count].to_vec()));
+        }
     }
 
     for (name, entries) in &cases {
@@ -169,7 +162,7 @@ fn bench_fill(c: &mut Criterion) {
 /// `bldg_risk.json` の先頭 [`BASE_COUNT`] 件を入れて compact したファイルへ、続きを1件ずつ入れる。
 fn bench_into_large(c: &mut Criterion) {
     let runtime = Runtime::new().unwrap();
-    let bldg = bldg_entries();
+    let bldg = sample_entries("bldg");
     let (base, rest) = bldg.split_at(BASE_COUNT);
     let path = temp_path("large");
 
