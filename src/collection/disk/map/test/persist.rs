@@ -34,6 +34,34 @@ async fn abort_discards_changes_after_last_commit() {
     reopened.close().await.unwrap();
 }
 
+/// stats は読み書きの回数を数え、ファイルの大きさには compact するまで参照されなくなったページも含める。
+#[compio::test]
+async fn stats_count_io_and_file_size_until_compact() {
+    let file = TempFile::new();
+    let mut disk = DiskMap::<u32>::open(&file.0).await.unwrap();
+    let opened = disk.stats();
+    for x in 0..20 {
+        disk.insert(SingleId::new(10, 0, x, 0).unwrap(), x)
+            .await
+            .unwrap();
+    }
+    disk.commit().await.unwrap();
+    let inserted = disk.stats();
+    assert!(inserted.page_reads > opened.page_reads);
+    assert!(inserted.page_writes > opened.page_writes);
+    assert!(inserted.syncs > opened.syncs);
+    assert!(inserted.round_trips > opened.round_trips);
+
+    disk.compact().await.unwrap();
+    let compacted = disk.stats();
+    assert!(compacted.file_size < inserted.file_size);
+    disk.close().await.unwrap();
+    assert_eq!(
+        std::fs::metadata(&file.0).unwrap().len(),
+        compacted.file_size
+    );
+}
+
 /// 別の値の型で作ったファイルは Incompatible で開けない。
 #[compio::test]
 async fn rejects_file_of_other_value_type() {

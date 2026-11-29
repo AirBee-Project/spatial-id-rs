@@ -3,7 +3,26 @@ use crate::error::DiskError;
 use alloc::{boxed::Box, vec::Vec};
 use compio::{buf::IoBuf, buf::IoBufMut, buf::SetLen, io::AsyncReadAt, io::AsyncWriteAtExt};
 use compio::{fs::File, fs::OpenOptions, runtime::Runtime};
+use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::{io, mem::MaybeUninit, path::Path, thread};
+
+/// ファイルへの I/O の累計と、ファイルの大きさ。
+///
+/// 回数は開いてからの累計なので、操作の前後で差を取れば、その操作の I/O を数えられる。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DiskStats {
+    /// 読んだページ数。
+    pub page_reads: u64,
+    /// 書いたページ数。
+    pub page_writes: u64,
+    /// 書いたページを永続化した回数。
+    pub syncs: u64,
+    /// I/O を担うスレッドへ要求を送り、応答を待った回数。まとめて送って一度に待った要求は1回と数える。
+    pub round_trips: u64,
+    /// ファイルの大きさ（バイト）。どこからも参照されなくなったページも、[`compact`](super::SpatialIdMap::compact) するまでは含む。
+    pub file_size: u64,
+}
 
 impl IoBuf for Page {
     fn as_init(&self) -> &[u8] {
@@ -34,6 +53,11 @@ pub(crate) struct PagedFile {
     len: u64,
     /// 専用スレッド。drop で終わるのを待つために持ち、待ったら [`None`] にする。
     worker: Option<thread::JoinHandle<()>>,
+    // 読み書きは &self で数えるが、Cell にするとマップと集合が Sync でなくなるので原子的に数える
+    page_reads: AtomicU64,
+    page_writes: AtomicU64,
+    syncs: AtomicU64,
+    round_trips: AtomicU64,
 }
 
 impl PagedFile {
@@ -59,11 +83,25 @@ impl PagedFile {
             requests,
             len,
             worker: Some(worker),
+            page_reads: AtomicU64::new(0),
+            page_writes: AtomicU64::new(0),
+            syncs: AtomicU64::new(0),
+            round_trips: AtomicU64::new(0),
         })
     }
 
     pub(crate) fn len(&self) -> u64 {
         self.len
+    }
+
+    pub(crate) fn stats(&self) -> DiskStats {
+        DiskStats {
+            page_reads: self.page_reads.load(Relaxed),
+            page_writes: self.page_writes.load(Relaxed),
+            syncs: self.syncs.load(Relaxed),
+            round_trips: self.round_trips.load(Relaxed),
+            file_size: self.len * Page::SIZE as u64,
+        }
     }
 
     /// 先頭の `len` ページを割り当て済みにする。
@@ -83,6 +121,7 @@ impl PagedFile {
         if id.0 >= self.len {
             return Err(DiskError::Corrupt);
         }
+        self.page_reads.fetch_add(1, Relaxed);
         self.call(|reply| Request::Read { id, reply }).await
     }
 
@@ -110,6 +149,9 @@ impl PagedFile {
         if ids.iter().any(|id| id.0 >= self.len) {
             return Err(DiskError::Corrupt);
         }
+        // 呼び出し側は送ったすべての応答を待つので、まとめて1回の往復と数える
+        self.page_reads.fetch_add(ids.len() as u64, Relaxed);
+        self.round_trips.fetch_add(1, Relaxed);
         ids.iter()
             .map(|&id| self.send(|reply| Request::Read { id, reply }))
             .collect()
@@ -118,6 +160,7 @@ impl PagedFile {
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
     pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), DiskError> {
         debug_assert!(id.0 < self.len);
+        self.page_writes.fetch_add(1, Relaxed);
         self.call(|reply| Request::Write { id, page, reply }).await
     }
 
@@ -132,6 +175,7 @@ impl PagedFile {
 
     /// ここまでに書いたページを永続化する。
     pub(crate) async fn sync(&self) -> Result<(), DiskError> {
+        self.syncs.fetch_add(1, Relaxed);
         self.call(Request::Sync).await
     }
 
@@ -142,6 +186,7 @@ impl PagedFile {
 
     /// 要求を専用スレッドへ送り、応答を待つ。
     async fn call<T>(&self, request: impl FnOnce(Reply<T>) -> Request) -> Result<T, DiskError> {
+        self.round_trips.fetch_add(1, Relaxed);
         Self::receive(self.send(request)?).await
     }
 

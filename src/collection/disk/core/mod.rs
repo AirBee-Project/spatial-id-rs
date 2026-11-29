@@ -8,7 +8,7 @@ mod node_page;
 pub use self::iter::Iter;
 pub(crate) use self::node::EncodedValue;
 use self::{edit::Op, leaves::Leaves, meta_page::MetaPage, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, io::PagedFile, page::Page, page::PageId};
+use crate::collection::disk::{DiskStats, DiskValue, io::PagedFile, page::Page, page::PageId};
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::{AllowedIntervals, DiskError, Error, FlexId};
@@ -243,6 +243,10 @@ impl<V: DiskValue> FlexTreeCore<V> {
     /// 空かどうかを返す。
     pub fn is_empty(&self) -> bool {
         self.roots == [None, None]
+    }
+
+    pub fn stats(&self) -> DiskStats {
+        self.file.stats()
     }
 
     /// 全ての値を消す。永続化するには [`commit`](Self::commit) を呼ぶ。
