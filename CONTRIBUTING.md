@@ -10,6 +10,17 @@
 4. 下記のチェックを手元で通す。
 5. GitHub に push して Pull Request を作る。
 
+## 独自コマンド
+
+[.cargo/config.toml](.cargo/config.toml) のエイリアス。リポジトリのルートで実行する。
+
+| コマンド              | 内容                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `cargo play`          | 全 feature と tokio を有効にして [playground/src/main.rs](playground/src/main.rs) を実行する             |
+| `cargo docsrs --open` | docs.rs と同じ設定（全 feature と `--cfg docsrs`）でドキュメントを作り、各 API に要る feature も表示する |
+
+`playground` は公開しないクレートなので、ライブラリの依存は増えない。feature を追加したら [playground/Cargo.toml](playground/Cargo.toml) にも足す。試すために書き換えた `main.rs` はコミットしない。
+
 ## コミットメッセージ
 
 [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。リリース時のバージョンと [CHANGELOG.md](CHANGELOG.md) は `main` のコミットメッセージから自動生成されるため、PR のすべてのコミットが対象で、CI（commitlint）で検証される。
@@ -39,12 +50,6 @@
 ## ドキュメント
 
 rustdoc は日本語・常体で書く（[docs/docs-rule.md](docs/docs-rule.md)）。設計思想は rustdoc ではなく [docs/](docs/) に書き、命名は [docs/method-naming.md](docs/method-naming.md) と [docs/file-naming-conventions.md](docs/file-naming-conventions.md) に従う。
-
-docs.rs と同じ設定（全 feature と `--cfg docsrs`）でドキュメントを確かめるには、次を実行する。`unstable` などの feature で有効になる API と、各 API に要る feature の表示も含まれる。
-
-```sh
-cargo docsrs --open
-```
 
 ## ライセンスと権利
 
