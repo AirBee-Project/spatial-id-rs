@@ -1,7 +1,25 @@
+#[cfg(feature = "unstable")]
+use alloc::vec;
 use alloc::vec::Vec;
+#[cfg(feature = "unstable")]
+use core::f64::consts::PI;
+
+#[cfg(feature = "unstable")]
+use i_overlay::core::fill_rule::FillRule;
+#[cfg(feature = "unstable")]
+use i_overlay::core::overlay::ContourDirection;
+#[cfg(feature = "unstable")]
+use i_overlay::core::overlay_rule::OverlayRule;
+#[cfg(feature = "unstable")]
+use i_overlay::float::overlay::{FloatOverlay, OverlayOptions};
+#[cfg(feature = "unstable")]
+use i_overlay::mesh::float::outline::offset::OutlineOffset;
+#[cfg(feature = "unstable")]
+use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
 
 use crate::geometry::Epsilon;
-use crate::{Coordinate, Error, GeometryError, Point, Vec2, Vec3, Vec3Ecef};
+use crate::geometry::plane::PlaneFrame;
+use crate::{Coordinate, Error, GeometryError, Point, Vec2};
 
 pub mod geometry_relation;
 pub mod impls;
@@ -61,17 +79,7 @@ impl Polygon {
             .into());
         }
 
-        let origin = Vec3Ecef::from(vertices[0]);
-        let rel: Vec<Vec3Ecef> = vertices
-            .iter()
-            .map(|&c| Vec3Ecef::from(c) - origin)
-            .collect();
-        let normal = Self::plane_normal(&rel, eps)?;
-        let [u, v] = normal.create_orthonormal_basis();
-        let pts_2d: Vec<Vec2> = rel
-            .iter()
-            .map(|r| Vec2::new(r.dot(&u), r.dot(&v)))
-            .collect();
+        let (_, pts_2d) = PlaneFrame::with_projected(&vertices, eps)?;
         Vec2::validate_ring(&pts_2d, eps)?;
 
         Ok(Self { vertices })
@@ -101,19 +109,72 @@ impl Polygon {
     /// `other` のいずれの頂点も、`self` が張る平面からの距離（メートル）が許容誤差以内なら `true` を返す。
     /// 距離は頂点ごとに平面の法線方向で測り、合計ではなく最も離れた頂点で判定する。
     pub fn is_coplanar_epsilon(&self, other: &Polygon, epsilon: Epsilon) -> bool {
-        let origin = Vec3Ecef::from(self.vertices[0]);
-        let rel: Vec<Vec3Ecef> = self
-            .vertices
-            .iter()
-            .map(|&c| Vec3Ecef::from(c) - origin)
-            .collect();
-        let Some(normal) = Self::newell_normal(&rel) else {
+        let Ok((frame, _)) = PlaneFrame::with_projected(&self.vertices, 0.0) else {
             return false;
         };
         other
             .vertices
             .iter()
-            .all(|&c| libm::fabs((Vec3Ecef::from(c) - origin).dot(&normal)) <= epsilon.as_meters())
+            .all(|&c| frame.distance(c) <= epsilon.as_meters())
+    }
+
+    /// 複数の同一平面上の [Polygon] を、デフォルト許容誤差（[`Epsilon::DEFAULT`]）で統合し、
+    /// 統合結果の内部に発生した穴は埋めて返す。
+    ///
+    /// # エラー
+    /// - 基準となる先頭要素と同一平面上にない要素がある場合は [`GeometryError::PolygonNotCoplanar`] を返す。
+    /// - 統合結果を [Polygon] にできない場合は、[`Polygon::new_epsilon`] と同じエラー
+    ///   （[`GeometryError::PolygonSelfIntersecting`] など）を返す。
+    /// - 統合結果の頂点を [Coordinate] に変換できない場合は、その変換のエラーを返す。
+    #[cfg(feature = "unstable")]
+    pub fn merge_filling_holes(polygons: &[Polygon]) -> Result<Vec<Polygon>, Error> {
+        Self::merge_filling_holes_epsilon(polygons, Epsilon::DEFAULT)
+    }
+
+    /// 複数の同一平面上の [Polygon] を、指定した許容誤差で統合し、
+    /// 統合結果の内部に発生した穴は埋めて返す。
+    ///
+    /// 許容誤差より狭い隙間で離れた要素も統合する。
+    ///
+    /// # エラー
+    /// - 基準となる先頭要素と同一平面上にない要素がある場合は [`GeometryError::PolygonNotCoplanar`] を返す。
+    /// - 統合結果を [Polygon] にできない場合は、[`Polygon::new_epsilon`] と同じエラー
+    ///   （[`GeometryError::PolygonSelfIntersecting`] など）を返す。
+    /// - 統合結果の頂点を [Coordinate] に変換できない場合は、その変換のエラーを返す。
+    #[cfg(feature = "unstable")]
+    pub fn merge_filling_holes_epsilon(
+        polygons: &[Polygon],
+        epsilon: Epsilon,
+    ) -> Result<Vec<Polygon>, Error> {
+        let [base, rest @ ..] = polygons else {
+            return Ok(Vec::new());
+        };
+        if rest.is_empty() {
+            return Ok(vec![base.clone()]);
+        }
+        for (idx, poly) in polygons.iter().enumerate().skip(1) {
+            if !base.is_coplanar_epsilon(poly, epsilon) {
+                return Err(GeometryError::PolygonNotCoplanar { index: idx }.into());
+            }
+        }
+
+        let eps = epsilon.as_meters();
+        let (frame, base_ring) = PlaneFrame::with_projected(&base.vertices, eps)?;
+        let rings = core::iter::once(base_ring).chain(
+            rest.iter()
+                .map(|poly| poly.vertices.iter().map(|&c| frame.project(c)).collect()),
+        );
+
+        Self::union_filling_holes(rings, eps)
+            .into_iter()
+            .map(|ring| {
+                let coords = ring
+                    .into_iter()
+                    .map(|pt| frame.unproject(pt))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Polygon::new_epsilon(coords, epsilon)
+            })
+            .collect()
     }
 
     /// [Polygon]を構成する点を返す。
@@ -121,52 +182,54 @@ impl Polygon {
         &self.vertices
     }
 
-    fn newell_normal(rel: &[Vec3Ecef]) -> Option<Vec3Ecef> {
-        rel.iter()
-            .zip(rel.iter().cycle().skip(1))
-            .fold(Vec3Ecef::new(0.0, 0.0, 0.0), |sum, (curr, next)| {
-                sum + curr.cross(next)
+    /// 平面上のリング群の和をとり、穴を埋めた外周だけを返す。
+    ///
+    /// 和をとる前に `eps / 2` だけ膨らませ、とったあとに同じだけ縮める（closing）。
+    /// i_overlay は許容誤差で頂点を寄せないため、座標変換の丸め誤差でできた隙間や
+    /// `eps` より狭い隙間をこれで閉じる。
+    #[cfg(feature = "unstable")]
+    fn union_filling_holes(rings: impl Iterator<Item = Vec<Vec2>>, eps: f64) -> Vec<Vec<Vec2>> {
+        // 鋭い頂点を面取りせずに膨張・収縮で元の形へ戻すため、Miter の下限角を最小にする。
+        let style = |offset: f64| OutlineStyle::new(offset).line_join(LineJoin::Miter(0.01 * PI));
+        let outers = |shapes: Vec<Vec<Vec<[f64; 2]>>>| {
+            shapes
+                .into_iter()
+                .filter_map(|shape| shape.into_iter().next())
+                .collect::<Vec<_>>()
+        };
+
+        let contours: Vec<Vec<[f64; 2]>> = rings
+            .map(|mut pts| {
+                Vec2::ensure_ccw(&mut pts);
+                pts.into_iter().map(|p| [p.x, p.y]).collect()
             })
-            .normalize()
-    }
+            .collect();
 
-    /// Newell の法線を優先し、面積の相殺で 0 になる場合（8 の字の自己交差など）は共線でない 3 点から法線を求める。
-    fn plane_normal(rel: &[Vec3Ecef], eps: f64) -> Result<Vec3Ecef, Error> {
-        let eps2 = eps * eps;
-        let mut far_idx = 0;
-        let mut max_d2 = 0.0;
-        for (i, r) in rel.iter().enumerate().skip(1) {
-            let d2 = r.norm_squared();
-            if d2 > max_d2 {
-                max_d2 = d2;
-                far_idx = i;
-            }
+        let mut options = OverlayOptions::<f64, i64>::default();
+        options.output_direction = ContourDirection::CounterClockwise;
+        options.ogc = true;
+        // 膨張後の穴は捨てるので、島だった外周は収縮時の和で大きな外周に吸収される。
+        let dilated = outers(contours.outline_custom_as::<i64>(&style(0.5 * eps), options));
+        if eps > 0.0 {
+            options.min_output_area = 0.5 * eps * eps;
         }
-        if max_d2 <= eps2 {
-            return Err(GeometryError::PolygonZeroArea.into());
-        }
+        let eroded = outers(dilated.outline_custom_as::<i64>(&style(-0.5 * eps), options));
+        // 収縮の出力では 1 点で接する図形が 1 本の輪郭のまま残るため、OGC の和で分ける。
+        let closed = outers(
+            FloatOverlay::<[f64; 2], i64>::from_subj_custom(&eroded, options, Default::default())
+                .overlay(OverlayRule::Subject, FillRule::Positive),
+        );
 
-        let axis = rel[far_idx];
-        let mut perp_idx = 0;
-        let mut max_h2 = 0.0;
-        for (i, r) in rel.iter().enumerate() {
-            let cross = axis.cross(r);
-            let h2 = cross.norm_squared() / max_d2;
-            if h2 > max_h2 {
-                max_h2 = h2;
-                perp_idx = i;
-            }
-        }
-        if max_h2 <= eps2 {
-            return Err(GeometryError::PolygonZeroArea.into());
-        }
-
-        if let Some(unit) = Self::newell_normal(rel) {
-            return Ok(unit);
-        }
-
-        axis.cross(&rel[perp_idx])
-            .normalize()
-            .ok_or_else(|| GeometryError::PolygonZeroArea.into())
+        let dedup_eps2 = eps * eps;
+        let collinear_eps = if eps > 0.0 { eps.min(1e-6) } else { 1e-12 };
+        let collinear_eps2 = collinear_eps * collinear_eps;
+        closed
+            .into_iter()
+            .filter_map(|outer| {
+                let mut pts: Vec<Vec2> = outer.into_iter().map(|[x, y]| Vec2::new(x, y)).collect();
+                Vec2::simplify_ring(&mut pts, dedup_eps2, collinear_eps2);
+                (pts.len() >= 3).then_some(pts)
+            })
+            .collect()
     }
 }

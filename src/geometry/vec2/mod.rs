@@ -1,3 +1,5 @@
+#[cfg(feature = "unstable")]
+use alloc::vec::Vec;
 use core::ops::{Add, Sub};
 
 use crate::{Error, GeometryError};
@@ -77,6 +79,44 @@ impl Vec2 {
             .map(|(&a, &b)| a.cross(b))
             .sum();
         area * 0.5
+    }
+
+    /// 閉リングを反時計回りへ正規化する。
+    #[cfg(feature = "unstable")]
+    pub(crate) fn ensure_ccw(pts: &mut [Self]) {
+        if Self::signed_area(pts) < 0.0 {
+            pts.reverse();
+        }
+    }
+
+    /// 近接頂点の重複と、ほぼ共線な中間頂点を除去する。
+    #[cfg(feature = "unstable")]
+    pub(crate) fn simplify_ring(pts: &mut Vec<Self>, dedup_eps2: f64, collinear_eps2: f64) {
+        if dedup_eps2 > 0.0 {
+            pts.dedup_by(|a, b| a.dist_sq(*b) <= dedup_eps2);
+            if pts.len() > 1 && pts[0].dist_sq(*pts.last().unwrap()) <= dedup_eps2 {
+                pts.pop();
+            }
+        }
+        while pts.len() >= 3 {
+            let len = pts.len();
+            let mut removed = false;
+            for i in 0..len {
+                let prev = pts[(i + len - 1) % len];
+                let curr = pts[i];
+                let next = pts[(i + 1) % len];
+                if (curr - prev).dot(next - curr) > 0.0
+                    && curr.dist_sq_to_segment(prev, next) <= collinear_eps2
+                {
+                    pts.remove(i);
+                    removed = true;
+                    break;
+                }
+            }
+            if !removed {
+                break;
+            }
+        }
     }
 
     /// 単一リングの妥当性（非共線・非自己交差・面積が 0 より大きいこと）を検証し、面積を返す。
