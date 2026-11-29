@@ -1,6 +1,6 @@
 use crate::collection::IdIter;
 use crate::collection::disk::{
-    DiskStats, DiskValue, core::EncodedValue, core::FlexTreeCore, core::Iter,
+    DiskValue, IoStats, core::EncodedValue, core::FlexTreeCore, core::Iter,
 };
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
@@ -126,9 +126,14 @@ impl<V: DiskValue> SpatialIdMap<V> {
         self.inner.is_empty()
     }
 
-    /// 開いてからの I/O の累計と、今のファイルの大きさを返す。
-    pub fn stats(&self) -> DiskStats {
+    /// 開いてからの I/O の累計を返す。
+    pub fn stats(&self) -> IoStats {
         self.inner.stats()
+    }
+
+    /// ファイルの大きさ（バイト）を返す。どこからも参照されなくなったページも、[`compact`](Self::compact) するまでは含む。
+    pub fn file_size(&self) -> u64 {
+        self.inner.file_size()
     }
 
     /// マップのすべての値を削除する。永続化するには [`commit`](Self::commit) を呼ぶ。

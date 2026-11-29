@@ -7,5 +7,5 @@ mod page;
 mod set;
 mod value;
 
-pub use self::{core::Iter, io::DiskStats, value::DiskValue};
+pub use self::{core::Iter, io::IoStats, value::DiskValue};
 pub use self::{map::SpatialIdMap, set::SpatialIdSet};

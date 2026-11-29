@@ -6,12 +6,12 @@ use compio::{fs::File, fs::OpenOptions, runtime::Runtime};
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::{io, mem::MaybeUninit, path::Path, thread};
 
-/// ファイルへの I/O の累計と、ファイルの大きさ。
+/// ファイルへの I/O の累計。
 ///
 /// 回数は開いてからの累計なので、操作の前後で差を取れば、その操作の I/O を数えられる。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct DiskStats {
+pub struct IoStats {
     /// 読んだページ数。
     pub page_reads: u64,
     /// 書いたページ数。
@@ -20,8 +20,6 @@ pub struct DiskStats {
     pub syncs: u64,
     /// I/O を担うスレッドへ要求を送り、応答を待った回数。まとめて送って一度に待った要求は1回と数える。
     pub round_trips: u64,
-    /// ファイルの大きさ（バイト）。どこからも参照されなくなったページも、[`compact`](super::SpatialIdMap::compact) するまでは含む。
-    pub file_size: u64,
 }
 
 impl IoBuf for Page {
@@ -94,13 +92,12 @@ impl PagedFile {
         self.len
     }
 
-    pub(crate) fn stats(&self) -> DiskStats {
-        DiskStats {
+    pub(crate) fn stats(&self) -> IoStats {
+        IoStats {
             page_reads: self.page_reads.load(Relaxed),
             page_writes: self.page_writes.load(Relaxed),
             syncs: self.syncs.load(Relaxed),
             round_trips: self.round_trips.load(Relaxed),
-            file_size: self.len * Page::SIZE as u64,
         }
     }
 

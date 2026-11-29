@@ -34,7 +34,7 @@ async fn abort_discards_changes_after_last_commit() {
     reopened.close().await.unwrap();
 }
 
-/// stats は読み書きの回数を数え、ファイルの大きさには compact するまで参照されなくなったページも含める。
+/// stats は読み書きの回数を数え、file_size は compact するまで参照されなくなったページも含める。
 #[compio::test]
 async fn stats_count_io_and_file_size_until_compact() {
     let file = TempFile::new();
@@ -52,14 +52,12 @@ async fn stats_count_io_and_file_size_until_compact() {
     assert!(inserted.syncs > opened.syncs);
     assert!(inserted.round_trips > opened.round_trips);
 
+    let before_compact = disk.file_size();
     disk.compact().await.unwrap();
-    let compacted = disk.stats();
-    assert!(compacted.file_size < inserted.file_size);
+    let compacted = disk.file_size();
+    assert!(compacted < before_compact);
     disk.close().await.unwrap();
-    assert_eq!(
-        std::fs::metadata(&file.0).unwrap().len(),
-        compacted.file_size
-    );
+    assert_eq!(std::fs::metadata(&file.0).unwrap().len(), compacted);
 }
 
 /// 別の値の型で作ったファイルは Incompatible で開けない。

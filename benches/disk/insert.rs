@@ -8,7 +8,7 @@ use criterion::{
 };
 use serde::Deserialize;
 use spatial_id::RangeId;
-use spatial_id::collection::disk::{DiskStats, SpatialIdMap};
+use spatial_id::collection::disk::{IoStats, SpatialIdMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -65,7 +65,7 @@ fn temp_path(name: &str) -> PathBuf {
 }
 
 /// 空のファイルを開いて `entries` を順に入れ、insert にかかった時間と、開いた直後の I/O の累計を返す。
-async fn fill(path: &Path, entries: &[(RangeId, u32)]) -> (SpatialIdMap<u32>, Duration, DiskStats) {
+async fn fill(path: &Path, entries: &[(RangeId, u32)]) -> (SpatialIdMap<u32>, Duration, IoStats) {
     let _ = std::fs::remove_file(path);
     let mut map = SpatialIdMap::open(path).await.unwrap();
     let opened = map.stats();
@@ -76,8 +76,16 @@ async fn fill(path: &Path, entries: &[(RangeId, u32)]) -> (SpatialIdMap<u32>, Du
     (map, start.elapsed(), opened)
 }
 
-/// `before` から `after` までの I/O を1件あたりで出し、ファイルの大きさを compact する前と後で出す。
-fn report(label: &str, inserts: usize, before: DiskStats, after: DiskStats, compacted: u64) {
+/// `before` からの I/O を1件あたりで出し、compact してその前後のファイルの大きさを出す。
+async fn compact_and_report(
+    map: &mut SpatialIdMap<u32>,
+    label: &str,
+    inserts: usize,
+    before: IoStats,
+) {
+    let after = map.stats();
+    let file_size = map.file_size();
+    map.compact().await.unwrap();
     let per = |from: u64, to: u64| (to - from) as f64 / inserts as f64;
     let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
     eprintln!(
@@ -86,8 +94,8 @@ fn report(label: &str, inserts: usize, before: DiskStats, after: DiskStats, comp
         per(before.page_reads, after.page_reads),
         per(before.page_writes, after.page_writes),
         per(before.round_trips, after.round_trips),
-        mib(after.file_size),
-        mib(compacted),
+        mib(file_size),
+        mib(map.file_size()),
     );
 }
 
@@ -96,15 +104,7 @@ fn report_fill(runtime: &Runtime, label: &str, entries: &[(RangeId, u32)]) {
     runtime.block_on(async {
         let path = temp_path("report");
         let (mut map, _, opened) = fill(&path, entries).await;
-        let inserted = map.stats();
-        map.compact().await.unwrap();
-        report(
-            label,
-            entries.len(),
-            opened,
-            inserted,
-            map.stats().file_size,
-        );
+        compact_and_report(&mut map, label, entries.len(), opened).await;
         map.close().await.unwrap();
         let _ = std::fs::remove_file(&path);
     });
@@ -169,15 +169,13 @@ fn bench_into_large(c: &mut Criterion) {
     let mut map = runtime.block_on(async {
         let (mut map, _, opened) = fill(&path, base).await;
         map.commit().await.unwrap();
-        let inserted = map.stats();
-        map.compact().await.unwrap();
-        report(
+        compact_and_report(
+            &mut map,
             &format!("Bldg base/{BASE_COUNT}"),
             base.len(),
             opened,
-            inserted,
-            map.stats().file_size,
-        );
+        )
+        .await;
         map
     });
 
@@ -201,15 +199,10 @@ fn bench_into_large(c: &mut Criterion) {
     group.finish();
 
     runtime.block_on(async {
-        let inserted = map.stats();
-        map.compact().await.unwrap();
-        report(
-            &format!("Bldg into {BASE_COUNT}"),
-            next,
-            before,
-            inserted,
-            map.stats().file_size,
-        );
+        // フィルタでこのベンチを飛ばすと1件も入れないので、1件あたりの値を出さない
+        if next > 0 {
+            compact_and_report(&mut map, &format!("Bldg into {BASE_COUNT}"), next, before).await;
+        }
         map.close().await.unwrap();
     });
     let _ = std::fs::remove_file(&path);
