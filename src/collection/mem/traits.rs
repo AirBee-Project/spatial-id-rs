@@ -1,4 +1,4 @@
-use crate::collection::core::FlexTreeCore;
+use super::core::FlexTreeCore;
 use crate::query::CancellationToken;
 use crate::query::SafeValue;
 use crate::query::{QueryIter, Source};
