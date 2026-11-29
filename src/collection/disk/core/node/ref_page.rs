@@ -1,5 +1,5 @@
 use super::Node;
-use crate::DiskError;
+use crate::StorageError;
 use crate::collection::disk::page::PageId;
 use crate::id::dimension::DimensionSet;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -54,8 +54,8 @@ impl RawRefPage {
 }
 
 impl Node {
-    pub(super) fn decode_ref_page(bytes: &[u8]) -> Result<Self, DiskError> {
-        let raw = RawRefPage::ref_from_bytes(bytes).map_err(|_| DiskError::Corrupt)?;
+    pub(super) fn decode_ref_page(bytes: &[u8]) -> Result<Self, StorageError> {
+        let raw = RawRefPage::ref_from_bytes(bytes).map_err(|_| StorageError::Corrupt)?;
         Ok(Node::RefPage {
             page_id: raw.page_id().node_page()?,
             split_dimensions: raw.split_dimensions(),

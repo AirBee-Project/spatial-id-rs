@@ -1,6 +1,6 @@
 use super::{TempFile, entries, mem_entries};
 use crate::collection::{disk::SpatialIdMap as DiskMap, mem::SpatialIdMap as MemMap};
-use crate::{DiskError, Error, SingleId};
+use crate::{Error, SingleId, StorageError};
 
 /// abort は最後のコミット以降の変更を捨て、そのあとの変更とコミットは続けられる。
 #[compio::test]
@@ -73,6 +73,6 @@ async fn rejects_file_of_other_value_type() {
 
     assert!(matches!(
         DiskMap::<u64>::open(&file.0).await,
-        Err(Error::Disk(DiskError::Incompatible))
+        Err(Error::Storage(StorageError::Incompatible))
     ));
 }

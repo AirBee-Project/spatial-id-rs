@@ -1,4 +1,4 @@
-use crate::DiskError;
+use crate::StorageError;
 use crate::collection::disk::{DiskValue, page::Page, page::PageId};
 use alloc::boxed::Box;
 use zerocopy::byteorder::{BigEndian, U32, U64};
@@ -36,14 +36,17 @@ impl MetaPage {
 
     /// 読み出したメタページ `pages` のうち、チェックサムが合い世代が最も大きいもの。
     ///
-    /// どれもチェックサムが合わなければ [`None`]。値の型が `value_type` と違えば [`DiskError::Incompatible`] を返す。
-    pub(super) fn latest(pages: &[Box<Page>], value_type: u32) -> Result<Option<&Self>, DiskError> {
+    /// どれもチェックサムが合わなければ [`None`]。値の型が `value_type` と違えば [`StorageError::Incompatible`] を返す。
+    pub(super) fn latest(
+        pages: &[Box<Page>],
+        value_type: u32,
+    ) -> Result<Option<&Self>, StorageError> {
         let latest = pages
             .iter()
             .filter_map(|page| page.try_head_as::<Self>().ok())
             .max_by_key(|meta| meta.generation());
         match latest {
-            Some(meta) if meta.value_type.get() != value_type => Err(DiskError::Incompatible),
+            Some(meta) if meta.value_type.get() != value_type => Err(StorageError::Incompatible),
             latest => Ok(latest),
         }
     }
@@ -58,8 +61,8 @@ impl MetaPage {
         (page_id, Page::of(self))
     }
 
-    /// 各領域のルートのページ。ルートがなければ [`None`]。メタページを指していれば [`DiskError::Corrupt`] を返す。
-    pub(super) fn roots(&self) -> Result<[Option<PageId>; 2], DiskError> {
+    /// 各領域のルートのページ。ルートがなければ [`None`]。メタページを指していれば [`StorageError::Corrupt`] を返す。
+    pub(super) fn roots(&self) -> Result<[Option<PageId>; 2], StorageError> {
         let [upper, lower] = self.roots.map(|root| match PageId(root.get()) {
             PageId(0) => Ok(None),
             page_id => page_id.node_page().map(Some),
@@ -69,10 +72,10 @@ impl MetaPage {
 }
 
 impl PageId {
-    /// Node を置けるページなら自身を返す。メタページなら [`DiskError::Corrupt`] を返す。
-    pub(super) fn node_page(self) -> Result<Self, DiskError> {
+    /// Node を置けるページなら自身を返す。メタページなら [`StorageError::Corrupt`] を返す。
+    pub(super) fn node_page(self) -> Result<Self, StorageError> {
         if MetaPage::PAGE_IDS.contains(&self) {
-            Err(DiskError::Corrupt)
+            Err(StorageError::Corrupt)
         } else {
             Ok(self)
         }

@@ -1,5 +1,5 @@
 use super::{Node, NodeKind};
-use crate::DiskError;
+use crate::StorageError;
 use crate::id::relative_flex_id::{RelativeFlexId, ShortRelativeFlexId};
 use alloc::boxed::Box;
 use zerocopy::byteorder::{BigEndian, U16};
@@ -27,11 +27,11 @@ impl RawShortSkip {
         }
     }
 
-    pub(super) fn path(&self) -> Result<ShortRelativeFlexId, DiskError> {
-        ShortRelativeFlexId::from_bits(self.path.get()).ok_or(DiskError::Corrupt)
+    pub(super) fn path(&self) -> Result<ShortRelativeFlexId, StorageError> {
+        ShortRelativeFlexId::from_bits(self.path.get()).ok_or(StorageError::Corrupt)
     }
 
-    pub(super) fn child_kind(&self) -> Result<NodeKind, DiskError> {
+    pub(super) fn child_kind(&self) -> Result<NodeKind, StorageError> {
         NodeKind::try_from(self.child)
     }
 }
@@ -58,25 +58,25 @@ impl RawLongSkip {
         }
     }
 
-    pub(super) fn path(&self) -> Result<RelativeFlexId, DiskError> {
-        RelativeFlexId::decode(&self.path).map_err(|_| DiskError::Corrupt)
+    pub(super) fn path(&self) -> Result<RelativeFlexId, StorageError> {
+        RelativeFlexId::decode(&self.path).map_err(|_| StorageError::Corrupt)
     }
 
-    pub(super) fn child_kind(&self) -> Result<NodeKind, DiskError> {
+    pub(super) fn child_kind(&self) -> Result<NodeKind, StorageError> {
         NodeKind::try_from(self.child)
     }
 }
 
 impl Node {
-    pub(super) fn decode_short_skip(bytes: &[u8]) -> Result<Self, DiskError> {
+    pub(super) fn decode_short_skip(bytes: &[u8]) -> Result<Self, StorageError> {
         let (header, child) =
-            RawShortSkip::ref_from_prefix(bytes).map_err(|_| DiskError::Corrupt)?;
+            RawShortSkip::ref_from_prefix(bytes).map_err(|_| StorageError::Corrupt)?;
         Node::decode_skip(header.path()?.into(), header.child_kind()?, child)
     }
 
-    pub(super) fn decode_long_skip(bytes: &[u8]) -> Result<Self, DiskError> {
+    pub(super) fn decode_long_skip(bytes: &[u8]) -> Result<Self, StorageError> {
         let (header, child) =
-            RawLongSkip::ref_from_prefix(bytes).map_err(|_| DiskError::Corrupt)?;
+            RawLongSkip::ref_from_prefix(bytes).map_err(|_| StorageError::Corrupt)?;
         Node::decode_skip(header.path()?, header.child_kind()?, child)
     }
 
@@ -84,12 +84,12 @@ impl Node {
         path: RelativeFlexId,
         child_kind: NodeKind,
         child: &[u8],
-    ) -> Result<Self, DiskError> {
+    ) -> Result<Self, StorageError> {
         // 深さ 0 の Skip を許すと、RefPage が循環していても辿るたびに領域が狭まらず、最大ズームで止まらない
         if path.deeper_dimensions().is_empty()
             || matches!(child_kind, NodeKind::ShortSkip | NodeKind::LongSkip)
         {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
         Ok(Node::Skip {
             path,
@@ -109,7 +109,7 @@ mod tests {
         let bytes = RawShortSkip::new(path, NodeKind::Value);
         assert_eq!(
             Node::decode(NodeKind::ShortSkip, bytes.as_bytes()),
-            Err(DiskError::Corrupt)
+            Err(StorageError::Corrupt)
         );
     }
 
@@ -126,7 +126,7 @@ mod tests {
         bytes.extend_from_slice(inner.as_bytes());
         assert_eq!(
             Node::decode(NodeKind::ShortSkip, &bytes),
-            Err(DiskError::Corrupt)
+            Err(StorageError::Corrupt)
         );
     }
 

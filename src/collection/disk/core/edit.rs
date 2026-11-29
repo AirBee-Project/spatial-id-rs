@@ -1,7 +1,7 @@
 use super::{FlexTreeCore, node::EncodedValue, node::Node, node_page::NodePage};
 use crate::collection::disk::{DiskValue, page::PageId};
 use crate::id::dimension::{Dimension, DimensionSet};
-use crate::{DiskError, FlexId};
+use crate::{FlexId, StorageError};
 use alloc::{boxed::Box, vec::Vec};
 use std::collections::HashMap;
 
@@ -23,7 +23,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: &FlexId,
         op: &mut Op<'_, V>,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<(Option<Node>, bool), DiskError> {
+    ) -> Result<(Option<Node>, bool), StorageError> {
         let Some(node) = node else {
             return match op {
                 Op::Remove(_) => Ok((None, false)),
@@ -60,7 +60,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 return Ok((Some(Node::Value(old)), false));
             }
             Node::Skip { path, child } => {
-                let region = path.to_absolute(this).map_err(|_| DiskError::Corrupt)?;
+                let region = path.to_absolute(this).map_err(|_| StorageError::Corrupt)?;
                 if matches!(op, Op::Remove(_)) && !region.intersects(target) {
                     return Ok((Some(Node::Skip { path, child }), false));
                 }
@@ -94,7 +94,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 (Some(node), false)
             });
         }
-        let dimension = dimension.ok_or(DiskError::Corrupt)?;
+        let dimension = dimension.ok_or(StorageError::Corrupt)?;
         if !splits.contains(dimension) {
             return self
                 .edit_one_side(node, this, dimension, target, op, pages)
@@ -111,12 +111,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 ..
             } => (dimension, [Some(*lower), Some(*upper)]),
             Node::Skip { path, child } => {
-                let region = path.to_absolute(this).map_err(|_| DiskError::Corrupt)?;
+                let region = path.to_absolute(this).map_err(|_| StorageError::Corrupt)?;
                 let dimension = this
                     .coarsest_dimension_in(path.deeper_dimensions())
-                    .ok_or(DiskError::Corrupt)?;
+                    .ok_or(StorageError::Corrupt)?;
                 let side = this.side_toward(dimension, &region) as usize;
-                let half = this.halves(dimension).ok_or(DiskError::Corrupt)?[side];
+                let half = this.halves(dimension).ok_or(StorageError::Corrupt)?[side];
                 let mut halves = [None, None];
                 halves[side] = Some((*child).rebase(&region, &half)?);
                 (dimension, halves)
@@ -125,7 +125,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
             Node::Value(_) => unreachable!("Value は何も割らないので片側だけの編集になる"),
         };
 
-        let regions = this.halves(dimension).ok_or(DiskError::Corrupt)?;
+        let regions = this.halves(dimension).ok_or(StorageError::Corrupt)?;
         let [mut lower, mut upper] = halves;
         let mut changed = false;
         for (half, region) in [&mut lower, &mut upper].into_iter().zip(&regions) {
@@ -158,8 +158,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: &FlexId,
         op: &mut Op<'_, V>,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<(Option<Node>, bool), DiskError> {
-        let regions = this.halves(dimension).ok_or(DiskError::Corrupt)?;
+    ) -> Result<(Option<Node>, bool), StorageError> {
+        let regions = this.halves(dimension).ok_or(StorageError::Corrupt)?;
         let side = this.side_toward(dimension, target) as usize;
         let (edited, changed) =
             Box::pin(self.edit_node(Some(node.clone()), &regions[side], target, op, pages)).await?;
@@ -172,7 +172,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         Ok((Node::join(this, dimension, halves, &regions)?, true))
     }
 
-    async fn share(&mut self, node: Node) -> Result<Node, DiskError> {
+    async fn share(&mut self, node: Node) -> Result<Node, StorageError> {
         if 2 * node.len() <= NodePage::BODY_LEN {
             return Ok(node);
         }
@@ -200,7 +200,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         a: &Node,
         b: &Node,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<bool, DiskError> {
+    ) -> Result<bool, StorageError> {
         if a.split_dimensions() != b.split_dimensions() {
             return Ok(false);
         }
@@ -248,7 +248,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         &self,
         page_id: PageId,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<Node, DiskError> {
+    ) -> Result<Node, StorageError> {
         if let Some(node) = pages.get(&page_id) {
             return Ok(node.clone());
         }
@@ -264,7 +264,7 @@ impl Node {
         dimension: Dimension,
         [lower, upper]: [Option<Node>; 2],
         [lower_region, upper_region]: &[FlexId; 2],
-    ) -> Result<Option<Node>, DiskError> {
+    ) -> Result<Option<Node>, StorageError> {
         Ok(match (lower, upper) {
             (None, None) => None,
             (Some(lower), None) => Some(lower.rebase(lower_region, this)?),
@@ -280,13 +280,13 @@ impl Node {
         })
     }
 
-    pub(super) fn rebase(self, from: &FlexId, to: &FlexId) -> Result<Node, DiskError> {
+    pub(super) fn rebase(self, from: &FlexId, to: &FlexId) -> Result<Node, StorageError> {
         if from == to {
             return Ok(self);
         }
         let (from, child) = match self {
             Node::Skip { path, child } => (
-                path.to_absolute(from).map_err(|_| DiskError::Corrupt)?,
+                path.to_absolute(from).map_err(|_| StorageError::Corrupt)?,
                 child,
             ),
             node => (*from, Box::new(node)),

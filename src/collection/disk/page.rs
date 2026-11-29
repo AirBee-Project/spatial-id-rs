@@ -1,4 +1,4 @@
-use crate::error::DiskError;
+use crate::error::StorageError;
 use alloc::boxed::Box;
 use zerocopy::{FromZeros, Immutable, IntoBytes, KnownLayout, TryFromBytes};
 
@@ -39,15 +39,15 @@ impl Page {
     /// 先頭を `T` として読み取る。チェックサムが一致しないか、`T` として不正なビット列ならエラーを返す。
     pub(crate) fn try_head_as<T: TryFromBytes + KnownLayout + Immutable>(
         &self,
-    ) -> Result<&T, DiskError> {
+    ) -> Result<&T, StorageError> {
         const { assert!(size_of::<T>() <= Page::CAPACITY) };
 
         if self.0[Self::CAPACITY..] != self.checksum().to_be_bytes() {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
         T::try_ref_from_prefix(&self.0[..Self::CAPACITY])
             .map(|(head, _)| head)
-            .map_err(|_| DiskError::Corrupt)
+            .map_err(|_| StorageError::Corrupt)
     }
 
     /// 全てのバイトが 0 かどうか。

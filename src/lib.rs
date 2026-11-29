@@ -33,9 +33,9 @@ mod id;
 pub mod query;
 pub mod time;
 
-#[cfg(feature = "disk")]
-pub use error::DiskError;
 pub use error::Error;
+#[cfg(feature = "disk")]
+pub use error::StorageError;
 pub use id::{
     FlexId, IntoRange, RangeId, Side, SingleId, SpatialId, SpatialIdError, Zoom, ZoomLevel,
 };
