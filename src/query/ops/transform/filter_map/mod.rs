@@ -5,19 +5,11 @@ mod test;
 
 use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
-use crate::query::query_iter::QueryIter;
+use crate::query::query_iter::{QueryIter, QueryStream};
 use crate::query::{Query, traits::Source};
 use crate::{Error, FlexId, RangeId};
-
-fn stream_inner<'a, V: SafeValue + 'static>(
-    inner: &'a Query<V>,
-    targets: &[RangeId],
-    token: &CancellationToken,
-) -> Result<QueryIter<'a, V>, Error> {
-    // `Query::validate` は入力源の中まで辿らないので、内側のクエリはここで検証する
-    inner.validate()?;
-    inner.stream_within(targets.to_vec(), token)
-}
+use alloc::boxed::Box;
+use futures_util::{TryFutureExt, TryStreamExt, stream};
 
 /// `inner` の各 `(FlexId, V)` を `f` で写し、`None` を返した要素を取り除く。
 pub(crate) struct FilterMap<V: SafeValue + 'static, U, F> {
@@ -44,12 +36,25 @@ where
 {
     type Value = U;
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
         token: &CancellationToken,
     ) -> Result<QueryIter<'a, U>, Error> {
-        Ok(stream_inner(&self.inner, targets, token)?.filter_map_ordered(&self.f))
+        Ok(self
+            .inner
+            .stream_validated(targets, token)?
+            .filter_map_ordered(&self.f))
+    }
+
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, U> {
+        let input = self.inner.stream_validated_async(targets, token);
+        let mapped = input.map_ok(|input| stream::iter(input.filter_map_ordered(&self.f)));
+        Box::pin(stream::once(mapped).try_flatten())
     }
 }
 
@@ -78,11 +83,24 @@ where
 {
     type Value = U;
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
         token: &CancellationToken,
     ) -> Result<QueryIter<'a, U>, Error> {
-        Ok(stream_inner(&self.inner, targets, token)?.try_filter_map_ordered(&self.f))
+        Ok(self
+            .inner
+            .stream_validated(targets, token)?
+            .try_filter_map_ordered(&self.f))
+    }
+
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, U> {
+        let input = self.inner.stream_validated_async(targets, token);
+        let mapped = input.map_ok(|input| stream::iter(input.try_filter_map_ordered(&self.f)));
+        Box::pin(stream::once(mapped).try_flatten())
     }
 }

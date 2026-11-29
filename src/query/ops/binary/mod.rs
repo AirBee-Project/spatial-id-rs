@@ -248,7 +248,7 @@ mod test {
     impl Source for PanicSource {
         type Value = i32;
 
-        fn read_flex_ids<'a>(
+        fn read<'a>(
             &'a self,
             _targets: &[RangeId],
             _token: &CancellationToken,

@@ -1377,6 +1377,7 @@ dependencies = [
  "crc32c",
  "criterion",
  "flume",
+ "futures-util",
  "geojson",
  "hashbrown 0.17.1",
  "insta",
