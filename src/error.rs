@@ -114,6 +114,13 @@ pub enum GeometryError {
 
     /// 複数の Polygon を扱う操作で、基準の Polygon と同一平面上にない要素があることを示す。`index` は入力配列内の位置（0 始まり）。
     PolygonNotCoplanar { index: usize },
+
+    /// DEM の標高の個数 `count` が、格子の大きさ `width` × `height` と一致しないことを示す。
+    DemSizeMismatch {
+        width: usize,
+        height: usize,
+        count: usize,
+    },
 }
 
 /// [`SpatialId`](crate::SpatialId) 関連で発生するエラー。
@@ -314,6 +321,17 @@ impl fmt::Display for GeometryError {
                     f,
                     "Polygon at index {} is not coplanar with the base polygon",
                     index
+                )
+            }
+            GeometryError::DemSizeMismatch {
+                width,
+                height,
+                count,
+            } => {
+                write!(
+                    f,
+                    "DEM has {} altitudes, but a {} x {} grid requires width * height",
+                    count, width, height
                 )
             }
         }
