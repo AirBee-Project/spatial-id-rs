@@ -11,7 +11,7 @@ pub use crate::error::QueryError;
 pub use cancellation::CancellationToken;
 pub use execution::{IntoTargets, QueryOutput};
 pub use ops::unary::falloff::FalloffPattern;
-pub use query_iter::QueryIter;
+pub use query_iter::{QueryIter, QueryStream};
 pub(crate) use traits::{BinaryOperator, UnaryOperator};
 pub use traits::{SafeValue, Source};
 

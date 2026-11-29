@@ -1,5 +1,6 @@
 mod compact;
 mod edit;
+mod impls;
 mod iter;
 mod leaves;
 mod meta_page;
@@ -142,10 +143,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// [`get_overlapping`](Self::get_overlapping) と同じ領域と値を同じ順に返すが、ページを同期的に読みながら 1 件ずつ返す。
     pub fn get_overlapping_sync(&self, targets: &[RangeId]) -> Iter<'_, V> {
-        // 全体が対象なら、Node ごとの交差判定を省いて全件を辿る
-        let targets = (!targets.contains(&RangeId::WHOLE))
-            .then(|| OverlapTargets::new(targets.iter().copied()));
-        Iter::new(self, targets)
+        Iter::new(self, Self::overlap_targets(targets))
+    }
+
+    /// `targets` と重なる領域だけを辿るための判定。全体が対象なら [`None`] を返し、Node ごとの交差判定を省いて全件を辿らせる。
+    fn overlap_targets(targets: &[RangeId]) -> Option<OverlapTargets> {
+        (!targets.contains(&RangeId::WHOLE)).then(|| OverlapTargets::new(targets.iter().copied()))
     }
 
     /// 値を持つ領域と値を、ページ単位で同期的に読み出しながら返すイテレーター。
@@ -294,8 +297,9 @@ impl<V: DiskValue> FlexTreeCore<V> {
         mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), DiskError>,
     ) -> Result<(), DiskError> {
         let mut leaves = Leaves::new(self.roots, &allow);
+        let file = &self.file;
         while let Some(leaf) = leaves
-            .next(&allow, async |ids| self.file.read_many(ids).await)
+            .next(&allow, |ids| async move { file.read_many(&ids).await })
             .await
         {
             let (id, value) = leaf?;

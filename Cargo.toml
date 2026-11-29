@@ -45,6 +45,7 @@ i_overlay = { version = "9.2.0", default-features = false, optional = true }
 i_triangle = { version = "0.51.0", default-features = false, optional = true }
 libm = "0.2.16"
 triomphe = { version = "0.1.17", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }
 

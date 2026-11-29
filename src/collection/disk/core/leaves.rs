@@ -128,15 +128,20 @@ impl Leaves {
     }
 
     /// `allow` を満たす領域だけを辿り、ページを `read` で読みながら次の葉まで進む。失敗したら、以降は何も返さない。
-    pub(super) async fn next(
+    pub(super) async fn next<F>(
         &mut self,
         allow: impl Fn(&FlexId) -> bool,
-        mut read: impl AsyncFnMut(&[PageId]) -> Result<Vec<Box<Page>>, DiskError>,
-    ) -> Option<Result<(FlexId, EncodedValue), DiskError>> {
+        mut read: impl FnMut(Vec<PageId>) -> F,
+    ) -> Option<Result<(FlexId, EncodedValue), DiskError>>
+    where
+        // AsyncFnMut で受け取ると、呼び出し側の Future が Send であることを rustc が証明できず、
+        // Source::read_async で使えない。そのため Future を返す普通のクロージャを受け取る
+        F: Future<Output = Result<Vec<Box<Page>>, DiskError>>,
+    {
         loop {
             match self.step(&allow) {
                 Ok(Step::Read(pages)) => {
-                    if let Err(err) = self.supply(read(&pages).await) {
+                    if let Err(err) = self.supply(read(pages).await) {
                         return Some(Err(err));
                     }
                 }

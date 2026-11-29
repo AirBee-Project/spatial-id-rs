@@ -1,6 +1,6 @@
 use alloc::vec;
 
-use crate::query::execution::run_unary_chain;
+use crate::query::Query;
 use crate::query::traits::UnaryOperator;
 use crate::{CancellationToken, Error, QueryError, RangeId, SingleId, Source, SpatialIdMap};
 
@@ -69,9 +69,7 @@ fn run_unary_chain_checks_cancellation_between_ops() {
     let mut table = SpatialIdMap::<i32>::new();
     table.insert(SingleId::new(10, 0, 100, 100).unwrap(), 4);
     let bounds = [RangeId::new(10, 0, 100, 100).unwrap()];
-    let stream = table
-        .read_flex_ids(&bounds, &CancellationToken::new())
-        .unwrap();
+    let stream = table.read(&bounds, &CancellationToken::new()).unwrap();
 
     let a = crate::query::ops::unary::shift::Shift::new(10, 0, 1, 0).unwrap();
     let b = crate::query::ops::unary::shift::Shift::new(10, 0, 2, 0).unwrap();
@@ -80,7 +78,7 @@ fn run_unary_chain_checks_cancellation_between_ops() {
     let token = CancellationToken::new();
     token.cancel();
 
-    let res = run_unary_chain(&ops, stream, &token);
+    let res = Query::run_unary_chain(&ops, stream, &token);
     assert_eq!(res.err(), Some(Error::Query(QueryError::Cancelled)));
 }
 

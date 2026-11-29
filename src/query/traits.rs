@@ -1,5 +1,5 @@
 use crate::query::cancellation::CancellationToken;
-use crate::query::query_iter::QueryIter;
+use crate::query::query_iter::{QueryIter, QueryStream};
 use crate::query::{Node, Query};
 use crate::{Error, RangeId};
 use alloc::boxed::Box;
@@ -14,7 +14,7 @@ impl<T: PartialEq + Clone + Send + Sync> SafeValue for T {}
 ///
 /// # 実装の仕方
 ///
-/// [`read_flex_ids`](Self::read_flex_ids) は [`QueryIter`] の制約を満たす列を返す。
+/// [`read`](Self::read) は [`QueryIter`] の制約を満たす列を返す。
 /// [`QueryIter`] を作る `QueryIter::from_ordered` は `unstable` feature でだけ公開されるので、
 /// クレートの外で実装するにはこの feature が要る。
 ///
@@ -30,11 +30,26 @@ pub trait Source: Send + Sync {
     ///
     /// `targets` は互いに重なっていてもよく、順序も問わない。
     /// 返す要素は `targets` の外にはみ出していてもよい。
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
         token: &CancellationToken,
     ) -> Result<QueryIter<'a, Self::Value>, Error>;
+
+    /// [`read`](Self::read) と同じ要素を、非同期に返す。
+    ///
+    /// 既定では [`read`](Self::read) の結果をそのまま返す。ネットワーク越しに読むなど、
+    /// 読み出しを待つ必要がある入力源が実装する。[`QueryOutput::next_async`](crate::query::QueryOutput::next_async) で評価するときに呼ばれる。
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, Self::Value> {
+        let items = self
+            .read(targets, token)
+            .unwrap_or_else(|e| QueryIter::new(core::iter::once(Err(e))));
+        Box::pin(futures_util::stream::iter(items))
+    }
 
     fn query(self) -> Query<Self::Value>
     where

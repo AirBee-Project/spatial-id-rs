@@ -1,6 +1,6 @@
 use super::SpatialIdSet;
 use crate::collection::{IdIter, disk::core::Iter};
-use crate::query::{CancellationToken, QueryIter, Source};
+use crate::query::{CancellationToken, QueryIter, QueryStream, Source};
 use crate::{Error, FlexId, RangeId};
 use core::iter::Map;
 
@@ -17,11 +17,19 @@ impl<'a> IntoIterator for &'a SpatialIdSet {
 impl Source for SpatialIdSet {
     type Value = ();
 
-    fn read_flex_ids<'a>(
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
-        _token: &CancellationToken,
+        token: &CancellationToken,
     ) -> Result<QueryIter<'a, ()>, Error> {
-        Ok(QueryIter::new(self.inner.get_overlapping_sync(targets)))
+        self.inner.read(targets, token)
+    }
+
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, ()> {
+        self.inner.read_async(targets, token)
     }
 }
