@@ -15,6 +15,32 @@ pub enum Error {
 
     /// クエリまわりのエラー。
     Query(QueryError),
+
+    /// ディスクI/Oまわりのエラー。
+    #[cfg(feature = "disk")]
+    Disk(DiskError),
+}
+
+/// ディスク関連で発生するエラー。
+#[cfg(feature = "disk")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DiskError {
+    /// I/O エラー。`kind` で原因の種類を見分けられる。
+    Io {
+        kind: std::io::ErrorKind,
+        message: String,
+    },
+    /// ファイルの中身が想定した形式になっていない（チェックサム不一致や不正データ）。
+    Corrupt,
+    /// ディスク I/O を担うスレッドが止まっていて、要求を処理できない。
+    WorkerStopped,
+    /// ファイルを作ったときの値の型が、開こうとした型と合わない。
+    Incompatible,
+    /// ほかのハンドルがファイルを開いていて、排他ロックを取れない。同じプロセスの中で同じファイルを2回開いた場合も含む。
+    Locked,
+    /// 値のバイト列が、[`SpatialIdMap::MAX_VALUE_LEN`](crate::collection::disk::SpatialIdMap::MAX_VALUE_LEN) を超えている。
+    ValueTooLarge,
 }
 
 /// クエリ関連で発生するエラー。
@@ -139,6 +165,23 @@ impl From<QueryError> for Error {
     }
 }
 
+#[cfg(feature = "disk")]
+impl From<DiskError> for Error {
+    fn from(value: DiskError) -> Self {
+        Self::Disk(value)
+    }
+}
+
+#[cfg(feature = "disk")]
+impl From<std::io::Error> for DiskError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io {
+            kind: err.kind(),
+            message: alloc::format!("{err}"),
+        }
+    }
+}
+
 /// 時間 API は `interval` を `impl TryInto<Interval>` で受けるため、`Error: From<変換エラー>`
 /// を要求する。[`Interval`](crate::Interval) をそのまま渡した場合の変換は恒等（失敗しない）で
 /// エラー型が [`Infallible`](core::convert::Infallible) になるので、その分の橋渡しを用意する。
@@ -155,6 +198,8 @@ impl fmt::Display for Error {
             Error::SpatialId(inner) => inner.fmt(f),
             Error::Geometry(inner) => inner.fmt(f),
             Error::Query(inner) => inner.fmt(f),
+            #[cfg(feature = "disk")]
+            Error::Disk(inner) => inner.fmt(f),
         }
     }
 }
@@ -322,6 +367,20 @@ impl fmt::Display for SpatialIdError {
     }
 }
 
+#[cfg(feature = "disk")]
+impl fmt::Display for DiskError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DiskError::Io { message, .. } => write!(f, "I/O error: {message}"),
+            DiskError::Corrupt => write!(f, "corrupt file"),
+            DiskError::WorkerStopped => write!(f, "disk I/O worker stopped"),
+            DiskError::Incompatible => write!(f, "incompatible value type"),
+            DiskError::Locked => write!(f, "file is locked by another handle"),
+            DiskError::ValueTooLarge => write!(f, "value is too large"),
+        }
+    }
+}
+
 impl error::Error for Error {}
 
 impl error::Error for GeometryError {}
@@ -329,3 +388,6 @@ impl error::Error for GeometryError {}
 impl error::Error for SpatialIdError {}
 
 impl error::Error for QueryError {}
+
+#[cfg(feature = "disk")]
+impl error::Error for DiskError {}
