@@ -239,6 +239,12 @@ path = "benches/query/workflow/risk_diffusion.rs"
 harness = false
 required-features = ["rayon", "unstable"]
 
+[[bench]]
+name = "disk_insert"
+path = "benches/disk/insert.rs"
+harness = false
+required-features = ["disk"]
+
 [[example]]
 name = "map_json"
 required-features = ["unstable"]
