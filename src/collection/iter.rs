@@ -42,6 +42,25 @@ impl<V: Clone> FlexEntry for (FlexId, V) {
     }
 }
 
+/// ページを読みながら返すディスク版の要素。失敗は展開せずにそのまま返す。
+impl<T: FlexEntry, E> FlexEntry for Result<T, E> {
+    type Range = Result<T::Range, E>;
+    type Single = Result<T::Single, E>;
+
+    #[inline]
+    fn into_range(self) -> Self::Range {
+        self.map(T::into_range)
+    }
+
+    fn into_singles(self) -> impl Iterator<Item = Self::Single> {
+        let (singles, err) = match self {
+            Ok(entry) => (Some(entry.into_singles().map(Ok)), None),
+            Err(err) => (None, Some(Err(err))),
+        };
+        singles.into_iter().flatten().chain(err)
+    }
+}
+
 /// コレクションの各メソッドが返すイテレーター。
 ///
 /// 既定では [`FlexId`] を [`RangeId`] に変えて返す。

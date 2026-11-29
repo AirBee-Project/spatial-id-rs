@@ -1,7 +1,7 @@
 //! 空間IDの集合 `SpatialIdSet` と、空間IDごとに値を持つマップ `SpatialIdMap`。
-//!
-//! - [`mem`] — メモリ上で扱う [`SpatialIdSet`](mem::SpatialIdSet) と [`SpatialIdMap`](mem::SpatialIdMap)。
 
+#[cfg(feature = "disk")]
+pub mod disk;
 mod iter;
 #[cfg(feature = "unstable")]
 pub(crate) mod json;
