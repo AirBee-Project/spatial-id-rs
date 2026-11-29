@@ -37,12 +37,6 @@ impl Vec2 {
         (other - self).norm_sq()
     }
 
-    /// 2 点の中点を返す。
-    #[cfg(feature = "unstable")]
-    pub(crate) fn midpoint(self, other: Self) -> Self {
-        Self::new((self.x + other.x) * 0.5, (self.y + other.y) * 0.5)
-    }
-
     /// 線分 `ab` までの距離の 2 乗を返す。
     pub(crate) fn dist_sq_to_segment(self, a: Self, b: Self) -> f64 {
         let ab = b - a;
@@ -93,31 +87,6 @@ impl Vec2 {
         if Self::signed_area(pts) < 0.0 {
             pts.reverse();
         }
-    }
-
-    /// 点 `p` が閉リング `pts` の内部にあるかを判定する。
-    #[cfg(feature = "unstable")]
-    pub(crate) fn ring_contains_point(pts: &[Self], p: Self) -> bool {
-        if pts.len() < 3 {
-            return false;
-        }
-        let mut inside = false;
-        for (&a, &b) in pts.iter().zip(pts.iter().cycle().skip(1)) {
-            if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) {
-                inside = !inside;
-            }
-        }
-        inside
-    }
-
-    /// `inner` の各辺の中点が `outer` の内部にあるかで内包判定を行う。
-    #[cfg(feature = "unstable")]
-    pub(crate) fn ring_is_inside(inner: &[Self], outer: &[Self]) -> bool {
-        inner.len() >= 3
-            && inner
-                .iter()
-                .zip(inner.iter().cycle().skip(1))
-                .all(|(&a, &b)| Self::ring_contains_point(outer, a.midpoint(b)))
     }
 
     /// 近接頂点の重複と、ほぼ共線な中間頂点を除去する。

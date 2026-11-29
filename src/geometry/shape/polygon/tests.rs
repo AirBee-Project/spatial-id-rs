@@ -131,7 +131,7 @@ mod coplanar {
 
 #[cfg(feature = "unstable")]
 mod merge {
-    use crate::{Coordinate, Ecef, Epsilon, Error, GeometryError, Polygon};
+    use crate::{Coordinate, Ecef, Epsilon, Error, GeometryError, Point, Polygon};
 
     fn c(lat: f64, lon: f64, alt: f64) -> Coordinate {
         Coordinate::new(lat, lon, alt).unwrap()
@@ -290,6 +290,77 @@ mod merge {
         let filled = Polygon::merge_filling_holes(&[left_c, right_c, island]).unwrap();
         assert_eq!(filled.len(), 1);
         assert_eq!(filled[0].vertices().len(), 4);
+    }
+
+    /// 許容誤差より狭い隙間で離れた要素は統合し、広い隙間なら分離して保つ
+    #[test]
+    fn merges_polygons_separated_by_gap_within_epsilon() {
+        let left = rect(0.0, 0.0, 10.0, 10.0);
+        let right = rect(10.0 + 1e-7, 0.0, 20.0, 10.0);
+        let merged = Polygon::merge_filling_holes(&[left.clone(), right]).unwrap();
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].vertices().len(), 4);
+
+        let far = rect(10.0 + 1e-3, 0.0, 20.0, 10.0);
+        assert_eq!(
+            Polygon::merge_filling_holes(&[left.clone(), far.clone()])
+                .unwrap()
+                .len(),
+            2
+        );
+        let merged =
+            Polygon::merge_filling_holes_epsilon(&[left, far], Epsilon::from_meters(0.01).unwrap())
+                .unwrap();
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].vertices().len(), 4);
+    }
+
+    /// 辺を共有する L 字とコの字が、共有辺のわずかなずれに関係なく統合される
+    #[test]
+    fn merges_l_and_u_shapes_sharing_edge_with_offset() {
+        let l_shape = |dy: f64| {
+            grid_poly(&[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 1.0),
+                (1.0, 1.0),
+                (1.0, 3.0 + dy),
+                (0.0, 3.0 + dy),
+            ])
+        };
+        let u_shape = grid_poly(&[
+            (0.0, 3.0),
+            (3.0, 3.0),
+            (3.0, 5.0),
+            (2.0, 5.0),
+            (2.0, 4.0),
+            (1.0, 4.0),
+            (1.0, 5.0),
+            (0.0, 5.0),
+        ]);
+        for dy in [0.0, 1e-9, -1e-9, 1e-8] {
+            let merged = Polygon::merge_filling_holes(&[l_shape(dy), u_shape.clone()]).unwrap();
+            assert_eq!(merged.len(), 1, "dy = {dy}");
+            assert_eq!(merged[0].vertices().len(), 12, "dy = {dy}");
+        }
+    }
+
+    /// 統合後も鋭角の頂点が面取りされず、許容誤差以内の位置に残る
+    #[test]
+    fn keeps_acute_vertex_position() {
+        let eps = Epsilon::from_meters(0.01).unwrap();
+        let apex = plane_coord(100.0, 2.0, 0.0);
+        let spike =
+            Polygon::new([plane_coord(0.0, 0.0, 0.0), apex, plane_coord(0.0, 4.0, 0.0)]).unwrap();
+        let other = rect(-20.0, 0.0, -10.0, 10.0);
+
+        let merged = Polygon::merge_filling_holes_epsilon(&[spike, other], eps).unwrap();
+        assert_eq!(merged.len(), 2);
+        let near_apex = merged
+            .iter()
+            .flat_map(|p| p.vertices())
+            .any(|v| v.eq_epsilon(&apex, eps));
+        assert!(near_apex);
     }
 }
 
