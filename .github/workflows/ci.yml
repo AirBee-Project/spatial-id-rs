@@ -39,7 +39,7 @@ jobs:
 
   clippy:
     name: cargo clippy
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -69,7 +69,7 @@ jobs:
 
   test:
     name: cargo test
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -119,7 +119,7 @@ jobs:
 
   msrv:
     name: MSRV (rust-version)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -144,7 +144,7 @@ jobs:
 
   docs:
     name: cargo doc
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     env:
       RUSTDOCFLAGS: -D warnings
@@ -176,7 +176,7 @@ jobs:
 
   docs-nightly:
     name: cargo doc (docs.rs settings)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     env:
       RUSTDOCFLAGS: --cfg docsrs -D warnings
