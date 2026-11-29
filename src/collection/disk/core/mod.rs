@@ -1,22 +1,21 @@
 mod compact;
 mod edit;
 mod iter;
+mod leaves;
+mod meta_page;
 mod node;
 mod node_page;
 pub use self::iter::Iter;
 pub(crate) use self::node::EncodedValue;
-use self::{edit::Op, iter::Leaves, iter::Step, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, io::Page, io::PageId, io::PagedFile};
+use self::{edit::Op, leaves::Leaves, meta_page::MetaPage, node::Node, node_page::NodePage};
+use crate::collection::disk::{DiskValue, io::PagedFile, page::Page, page::PageId};
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::{AllowedIntervals, DiskError, Error, FlexId};
 use crate::{RangeId, SingleId, ZoomLevel};
 use alloc::{boxed::Box, vec::Vec};
-use compio::buf::IoBuf;
 use core::marker::PhantomData;
 use std::{collections::HashMap, path::Path};
-use zerocopy::byteorder::{BigEndian, U32, U64};
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 #[derive(Debug)]
 pub(crate) struct FlexTreeCore<V> {
@@ -40,29 +39,18 @@ impl<V: DiskValue> FlexTreeCore<V> {
             .read_many(&MetaPage::PAGE_IDS[..file.len().min(meta_page_count) as usize])
             .await?;
 
-        let latest_meta = meta_pages
-            .iter()
-            .filter_map(|page| page.try_head_as::<MetaPage>().ok())
-            .max_by_key(|meta| meta.generation.get())
-            .cloned();
-
         // このファイルが新規作成されたものなのか判定する
-        let is_new_file = file.len() <= meta_page_count
-            && meta_pages
-                .iter()
-                .all(|page| page.as_init().iter().all(|&byte| byte == 0));
+        let is_new_file =
+            file.len() <= meta_page_count && meta_pages.iter().all(|page| page.is_zeroed());
 
         file.reserve(meta_page_count);
 
-        let value_type = crc32c::crc32c(V::type_name().as_bytes());
+        let value_type = MetaPage::value_type::<V>();
 
-        let (generation, roots) = match latest_meta {
-            Some(meta) if meta.value_type.get() != value_type => {
-                return Err(DiskError::Incompatible.into());
-            }
-            Some(meta) => (meta.generation.get(), meta.roots()?),
+        let (generation, roots) = match MetaPage::latest(&meta_pages, value_type)? {
+            Some(meta) => (meta.generation(), meta.roots()?),
             None if is_new_file => {
-                MetaPage::write(&file, 0, [None, None], value_type).await?;
+                Self::write_meta_page(&file, &MetaPage::new(0, [None, None], value_type)).await?;
                 (0, [None, None])
             }
             None => return Err(DiskError::Corrupt.into()),
@@ -290,29 +278,30 @@ impl<V: DiskValue> FlexTreeCore<V> {
         mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), DiskError>,
     ) -> Result<(), DiskError> {
         let mut leaves = Leaves::new(self.roots, &allow);
-        loop {
-            match leaves.step(&allow)? {
-                Step::Leaf(id, value) => on_leaf(id, value)?,
-                Step::Read(pages) => {
-                    let pages = self.file.read_many(&pages).await?;
-                    leaves.supply(
-                        pages
-                            .iter()
-                            .map(|page| NodePage::read(page))
-                            .collect::<Result<_, _>>()?,
-                    );
-                }
-                Step::Done => return Ok(()),
-            }
+        while let Some(leaf) = leaves
+            .next(&allow, async |ids| self.file.read_many(ids).await)
+            .await
+        {
+            let (id, value) = leaf?;
+            on_leaf(id, value)?;
         }
+        Ok(())
     }
 
     /// 世代 `generation` のメタページに今のルートを書き、永続化する。
     async fn write_meta(&mut self, generation: u64) -> Result<(), DiskError> {
-        MetaPage::write(&self.file, generation, self.roots, self.value_type).await?;
+        let meta = MetaPage::new(generation, self.roots, self.value_type);
+        Self::write_meta_page(&self.file, &meta).await?;
         self.generation = generation;
         self.committed_roots = self.roots;
         Ok(())
+    }
+
+    /// `meta` をメタページに書き、永続化する。
+    async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), DiskError> {
+        let (page_id, page) = meta.encode();
+        file.write(page_id, page).await?;
+        file.sync().await
     }
 
     /// `target` の領域に `op` を施す。
@@ -389,64 +378,5 @@ impl<V: DiskValue + Ord + Clone> FlexTreeCore<V> {
         )
         .await?;
         Ok(range)
-    }
-}
-
-/// コミットのたびに書く、ルートの位置を残すページ。
-/// ファイル先頭の 2 ページに世代の偶奇で交互に書く。書いている途中で落ちてもチェックサムが合わなくなるだけで、
-/// もう一方に直前のコミットが残る。
-#[derive(Clone, FromBytes, IntoBytes, Immutable, KnownLayout)]
-#[repr(C)]
-struct MetaPage {
-    generation: U64<BigEndian>,
-    /// [`FlexId::ROOTS`] の各領域のルートのページ番号。0 はメタページの位置でルートには使われないので、ルートがないことを表す。
-    roots: [U64<BigEndian>; 2],
-    /// 値の型名
-    value_type: U32<BigEndian>,
-}
-
-impl MetaPage {
-    /// メタページを置く 2 ページ。
-    const PAGE_IDS: [PageId; 2] = [PageId(0), PageId(1)];
-
-    fn new(generation: u64, roots: [Option<PageId>; 2], value_type: u32) -> Self {
-        MetaPage {
-            generation: U64::new(generation),
-            roots: roots.map(|root| U64::new(root.map_or(0, |page_id| page_id.0))),
-            value_type: U32::new(value_type),
-        }
-    }
-
-    /// 世代 `generation` のメタページを書き、永続化する。
-    async fn write(
-        file: &PagedFile,
-        generation: u64,
-        roots: [Option<PageId>; 2],
-        value_type: u32,
-    ) -> Result<(), DiskError> {
-        let meta_page_id = Self::PAGE_IDS[(generation % 2) as usize];
-        let meta = Self::new(generation, roots, value_type);
-        file.write(meta_page_id, Page::of(&meta)).await?;
-        file.sync().await
-    }
-
-    /// 各領域のルートのページ。ルートがなければ [`None`]。メタページを指していれば [`DiskError::Corrupt`] を返す。
-    fn roots(&self) -> Result<[Option<PageId>; 2], DiskError> {
-        let [upper, lower] = self.roots.map(|root| match PageId(root.get()) {
-            PageId(0) => Ok(None),
-            page_id => page_id.node_page().map(Some),
-        });
-        Ok([upper?, lower?])
-    }
-}
-
-impl PageId {
-    /// Node を置けるページなら自身を返す。メタページなら [`DiskError::Corrupt`] を返す。
-    fn node_page(self) -> Result<Self, DiskError> {
-        if MetaPage::PAGE_IDS.contains(&self) {
-            Err(DiskError::Corrupt)
-        } else {
-            Ok(self)
-        }
     }
 }

@@ -3,6 +3,7 @@
 mod core;
 mod io;
 mod map;
+mod page;
 mod set;
 mod value;
 
