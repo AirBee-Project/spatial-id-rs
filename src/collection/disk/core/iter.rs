@@ -1,5 +1,6 @@
 use super::{FlexTreeCore, leaves::Leaves};
 use crate::collection::disk::{DiskValue, io::PagedFile};
+use crate::id::flex_id::ops::OverlapTargets;
 use crate::{Error, FlexId};
 use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
@@ -9,14 +10,19 @@ use core::{fmt, iter::FusedIterator, marker::PhantomData};
 pub struct Iter<'a, V> {
     file: &'a PagedFile,
     leaves: Leaves,
+    /// 辿る領域。[`None`] なら全ての領域を辿る。
+    targets: Option<OverlapTargets>,
     value: PhantomData<fn() -> V>,
 }
 
 impl<'a, V> Iter<'a, V> {
-    pub(super) fn new(tree: &'a FlexTreeCore<V>) -> Self {
+    /// `targets` のいずれかと重なる領域だけを辿る。[`None`] なら全ての領域を辿る。
+    pub(super) fn new(tree: &'a FlexTreeCore<V>, targets: Option<OverlapTargets>) -> Self {
+        let allow = |region: &FlexId| targets.as_ref().is_none_or(|t| t.matches(region));
         Iter {
             file: &tree.file,
-            leaves: Leaves::new(tree.roots, |_| true),
+            leaves: Leaves::new(tree.roots, allow),
+            targets,
             value: PhantomData,
         }
     }
@@ -28,7 +34,10 @@ impl<V: DiskValue> Iterator for Iter<'_, V> {
     fn next(&mut self) -> Option<Self::Item> {
         let entry = self
             .leaves
-            .next_sync(|_| true, |ids| self.file.read_many_sync(ids))?
+            .next_sync(
+                |region| self.targets.as_ref().is_none_or(|t| t.matches(region)),
+                |ids| self.file.read_many_sync(ids),
+            )?
             .and_then(|(id, value)| Ok((id, V::decode(value.as_bytes())?)))
             .map_err(Error::from);
         if entry.is_err() {
