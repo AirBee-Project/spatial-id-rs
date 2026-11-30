@@ -123,6 +123,9 @@ pub enum GeometryError {
 
     /// 複数の Polygon を扱う操作で、基準の Polygon と同一平面上にない要素があることを示す。`index` は入力配列内の位置（0 始まり）。
     PolygonNotCoplanar { index: usize },
+    /// XML として読めないことを示す。依存クレートの型を公開しないよう、内容は文字列で持つ。
+    #[cfg(feature = "unstable")]
+    InvalidXml { message: String },
 }
 
 /// [`SpatialId`](crate::SpatialId) 関連で発生するエラー。
@@ -335,6 +338,8 @@ impl fmt::Display for GeometryError {
                     index
                 )
             }
+            #[cfg(feature = "unstable")]
+            GeometryError::InvalidXml { message } => write!(f, "invalid XML: {}", message),
         }
     }
 }
