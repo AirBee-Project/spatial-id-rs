@@ -1,12 +1,3 @@
-[`Query`](crate::query::Query) でコレクションを加工する方法。
-
-[`Query`](crate::query::Query) は、コレクションに対する演算をメソッドチェーンで組み立て、まとめて評価する仕組みである。
-押し出し、減衰拡散、集約、絞り込み、合成などを組み合わせて、空間データを加工できる。
-
-この章の最後では道路と建物のリスク値からドローンのリスクマップを作る。
-
-![Query の処理の流れ][riskmap_flow]
-
 # Query の基本
 
 `SpatialIdSet` と `SpatialIdMap` は [`Source`](crate::query::Source) トレイトを実装していて、`query()` で Query を始められる。
@@ -73,9 +64,11 @@ for (id, v) in part.flat_single_ids(None) {
 
 評価は結果を読み出すときに始まり、読んだ分だけ進む。途中で止めたいときは [`get_cancellable`](crate::query::Query::get_cancellable) を使う。
 
-# 演算
+# 単項演算
 
-## 移動 `shift_*`
+1つの Query に対して平行移動・押し出し・集約・絞り込みなどを行う演算である。
+
+## `shift_*`
 
 指定したズームレベルのインデックス単位で、データ全体を平行移動する。
 
@@ -103,11 +96,11 @@ for (id, _) in moved.flat_single_ids(None) {
 
 ![L 字形の立体（左）を X 方向へ動かした例（右。灰色は元の位置）][query_shift_x]
 
-## 押し出し `extrude_*`
+## `extrude_*`
 
 対象の軸の位置を無視して、指定した範囲いっぱいに値を引き伸ばす。地表のデータを高さ方向に伸ばすときなどに使う。
 
-最後の引数は、引き伸ばした値どうしが重なったときの扱い（[マージポリシー](#マージポリシー)）である。
+最後の引数は、引き伸ばした値どうしが重なったときの扱い（[`MergePolicy`](#mergepolicy)）である。
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
@@ -142,7 +135,7 @@ for (id, _) in extruded.flat_single_ids(None) {
 
 ![地表の L 字形の敷地（左）を F 方向へ押し出した例（右）][query_extrude_f]
 
-## 減衰拡散 `falloff_*`
+## `falloff_*`
 
 値を周囲へ広げながら、距離に応じて減らしていく。指定した距離で 0 になる。
 建物や道路のまわりに、リスクのバッファを設けるときに使う。
@@ -178,20 +171,10 @@ println!("{values:?}");
 
 ![値 100 の板（左）から、X 方向へ値を減らしながら広げた例（右）。赤ほど値が大きい][query_falloff_x]
 
-減り方は [`FalloffPattern`](crate::query::FalloffPattern) で選ぶ。
-
-| パターン | 減り方 |
-| :--- | :--- |
-| `Linear` | 距離に比例して減る |
-| `QuadraticIn` | 近くではゆっくり、遠くで急に減る |
-| `QuadraticOut` | 近くで急に、遠くではゆっくり減る |
-
-![FalloffPattern ごとの、距離に応じて残る値の割合][query_falloff_pattern]
-
-## 集約 `zoom_out`
+## `zoom_out`
 
 ズームレベルを下げて、細かいデータを粗くまとめる。
-1つの親にまとまる値はマージポリシーで1つにする。
+1つの親にまとまる値は `MergePolicy` で1つにする。
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
@@ -224,41 +207,10 @@ for (id, v) in coarse.flat_single_ids(None) {
 
 ![ズームレベル 21 の値（左）を、ズームレベル 19 の平均（Average）にまとめた例（右）。赤ほど値が大きい][query_zoom_out]
 
-## 絞り込みと変換
+# 二項演算
 
-| メソッド | 内容 |
-| :--- | :--- |
-| `map_values` / `filter_values` / `filter_map_values` | 値を関数で変換・選別する |
-| `map` / `filter` / `filter_map` | 空間IDと値の組を関数で変換・選別する |
-
-```rust
-# fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::mem::SpatialIdMap;
-# use spatial_id::query::Source;
-# use spatial_id::SingleId;
-let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
-map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
-
-let doubled: SpatialIdMap<_> = map
-    .query()
-    .map_values(|v| v * 2)
-    .get(..)
-    .collect::<Result<_, _>>()?;
-println!("{:?}", doubled.value_range());
-# Ok(())
-# }
-```
-
-```console
-Some((60, 60))
-```
-
-![中心ほど値が大きいマップ（左）から、filter_values で 40..80 に絞り込んだ例（右）][query_filter_in]
-
-# 合成
-
-`merge`・`intersection`・`difference` で、2つの Query を合成する。
-`merge` は2つを重ね合わせ、重なった部分の値をマージポリシーで1つにする。
+2つの Query を組み合わせる演算として、`merge`・`intersection`・`difference` がある。
+`merge` は2つを重ね合わせ、重なった部分の値を `MergePolicy` で1つにする。
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
@@ -295,7 +247,7 @@ println!("{values:?}");
 
 図は、青の A と橙の B（各図の左）を合成した結果（右）である。
 
-## マージポリシー
+## `MergePolicy`
 
 値が重なったときの扱いは、[`merge_policy`](crate::query::merge_policy) の型で選ぶ。
 
@@ -357,9 +309,3 @@ std::fs::write("riskmap.json", serde_json::to_string(&risk)?)?;
 ```
 
 ![完成したドローンリスクマップ][riskmap_result]
-
-同じコードは `examples/riskmap.rs` にもある。処理が重いので、`--release` を付けて実行する。
-
-```sh
-cargo run --release --example riskmap --features unstable
-```

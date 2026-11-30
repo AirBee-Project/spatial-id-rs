@@ -11,6 +11,14 @@ extern crate std;
 
 // rustdoc 用の画像は crate に同梱せず、同じバージョンのタグを指す GitHub 上の URL を参照する。
 // `![代替テキスト][ラベル]` から参照する、参照リンク定義を生成する。
+#[cfg(local_doc_images)]
+macro_rules! doc_image {
+    ($label:literal, $path:literal) => {
+        concat!("\n\n[", $label, "]: ", env!("DOC_BASE_URL"), "/", $path)
+    };
+}
+
+#[cfg(not(local_doc_images))]
 macro_rules! doc_image {
     ($label:literal, $path:literal) => {
         concat!(
