@@ -57,6 +57,7 @@ compio = { version = "0.19.2", features = ["fs"], optional = true }
 flume = { version = "0.12", default-features = false, features = ["async"], optional = true }
 crc32c = { version = "0.6", optional = true }
 zerocopy = { version = "0.8", features = ["derive", "alloc"], optional = true }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
@@ -82,7 +83,7 @@ disk = [
     "dep:libc",
     "dep:windows-sys",
 ]
-# GeoJSON からの変換。geojson クレートが std に依存し、API が unstable のため両方を有効にする
+http = ["std", "unstable", "dep:zerocopy", "dep:crc32c", "dep:reqwest"]
 geojson = ["std", "unstable", "dep:geojson"]
 
 [dev-dependencies]

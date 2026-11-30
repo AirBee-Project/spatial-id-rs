@@ -8,7 +8,7 @@ use zerocopy::{FromZeros, Immutable, IntoBytes, KnownLayout, TryFromBytes};
 pub(crate) struct PageId(pub(crate) u64);
 
 #[repr(C, align(4096))]
-#[derive(FromZeros)]
+#[derive(Clone, FromZeros)]
 pub(crate) struct Page(pub(crate) [u8; Page::SIZE]);
 
 const _: () = assert!(align_of::<Page>() == Page::SIZE);
@@ -23,6 +23,16 @@ impl Page {
         Self::new_box_zeroed().unwrap_or_else(|_| {
             alloc::alloc::handle_alloc_error(core::alloc::Layout::new::<Self>())
         })
+    }
+
+    /// 先頭に `bytes` を写したページ。`bytes` が 1 ページに満たなければ残りをゼロのまま残すので、
+    /// チェックサムが合わずに [`StorageError::Corrupt`] になる。
+    #[cfg(feature = "http")]
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Box<Self> {
+        let mut page = Self::new();
+        let len = bytes.len().min(Self::SIZE);
+        page.0[..len].copy_from_slice(&bytes[..len]);
+        page
     }
 
     /// 先頭に `value` を書き、残りをゼロ埋めし、末尾にチェックサムを付与したページを生成する。

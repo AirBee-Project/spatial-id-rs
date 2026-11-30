@@ -34,7 +34,7 @@ pub mod query;
 pub mod time;
 
 pub use error::Error;
-#[cfg(feature = "disk")]
+#[cfg(any(feature = "disk", feature = "http"))]
 pub use error::StorageError;
 pub use id::{
     FlexId, IntoRange, RangeId, Side, SingleId, SpatialId, SpatialIdError, Zoom, ZoomLevel,
