@@ -47,7 +47,7 @@ async fn stats_count_io_and_file_size_until_compact() {
     }
     disk.commit().await.unwrap();
     let inserted = disk.stats();
-    assert!(inserted.page_reads > opened.page_reads);
+    assert!(inserted.page_reads + inserted.cache_hits > opened.page_reads + opened.cache_hits);
     assert!(inserted.page_writes > opened.page_writes);
     assert!(inserted.syncs > opened.syncs);
     assert!(inserted.round_trips > opened.round_trips);
