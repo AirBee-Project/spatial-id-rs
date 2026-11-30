@@ -20,7 +20,7 @@ fn map_values_changes_the_value_type() {
         .query()
         .map_values(|v: i32| v > 10)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let mut rows: alloc::vec::Vec<(u32, bool)> = out
@@ -39,7 +39,7 @@ fn map_values_to_text() {
         .query()
         .map_values(|v: i32| if v > 10 { "high" } else { "low" }.to_string())
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let mut rows: alloc::vec::Vec<(u32, String)> = out
@@ -66,7 +66,7 @@ fn map_values_composes_with_other_operators() {
         .map_values(|v: i32| v > 10) // 型変換
         .filter_values(|v| *v) // 変換後: true だけ残す
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let rows: alloc::vec::Vec<u32> = out
@@ -104,7 +104,7 @@ fn filter_values_keeps_matching_values() {
         .query()
         .filter_values(|v| v % 2 == 1)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let mut rows: alloc::vec::Vec<(u32, i32)> = out
@@ -126,7 +126,7 @@ fn filter_map_values_drops_none_and_changes_the_type() {
         .query()
         .filter_map_values(|v: i32| (v > 10).then(|| v.to_string()))
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let rows: alloc::vec::Vec<(u32, String)> = out
@@ -158,7 +158,8 @@ fn try_filter_map_values_transforms_and_propagates_error() {
                 Ok(Some(v * 2))
             }
         })
-        .into_map()
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap_err();
 
     assert_eq!(

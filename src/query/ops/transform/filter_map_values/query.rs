@@ -16,7 +16,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     ///     .query()
     ///     .filter_map_values(|v: i32| (v > 10).then(|| v.to_string()))
     ///     .get(..)
-    ///     .into_map()
+    ///     .collect::<Result<SpatialIdMap<_>, _>>()
     ///     .unwrap();
     /// assert_eq!(out.iter().map(|(_, v)| v.as_str()).collect::<Vec<_>>(), ["15"]);
     /// ```

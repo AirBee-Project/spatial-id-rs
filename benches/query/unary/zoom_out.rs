@@ -25,7 +25,7 @@ fn bench_zoom_out(c: &mut Criterion) {
                     t.query()
                         .zoom_out(target_level, Average)
                         .get(..)
-                        .into_map()
+                        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()
                 },
                 BatchSize::SmallInput,

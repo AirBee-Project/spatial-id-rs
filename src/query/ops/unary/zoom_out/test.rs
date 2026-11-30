@@ -32,7 +32,7 @@ fn zoom_out_average_8_children() {
         .query()
         .zoom_out(ZoomLevel::new(19).unwrap(), Average)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let parent = SingleId::new(19, 0, 0, 0).unwrap();
@@ -56,7 +56,12 @@ fn zoom_out_max_partial_children() {
     table.insert(id_111, 5);
 
     // ZoomOut to Z=19 using Max policy
-    let out = table.query().zoom_out(19, Max).get(..).into_map().unwrap();
+    let out = table
+        .query()
+        .zoom_out(19, Max)
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
 
     let parent = SingleId::new(19, 0, 0, 0).unwrap();
     let result = out.get(parent).next().unwrap().1;
@@ -84,7 +89,7 @@ fn zoom_out_multiple_parents_commutative_and_non_commutative() {
         .query()
         .zoom_out(1, Sum)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap()
         .iter()
         .flex_ids()
@@ -95,7 +100,7 @@ fn zoom_out_multiple_parents_commutative_and_non_commutative() {
         .query()
         .zoom_out(1, Average)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap()
         .iter()
         .flex_ids()
@@ -198,7 +203,12 @@ fn zoom_out_merges_same_parent_split_by_finer_t() {
         assert_eq!(out[1].0, parent.time_with_segment(6, 1).unwrap());
         assert_eq!(out[1].1, 10);
     }
-    let sum = table.query().zoom_out(5, Sum).get(..).into_map().unwrap();
+    let sum = table
+        .query()
+        .zoom_out(5, Sum)
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
     let parent = FlexId::new(5, 0, 5, 0, 5, 0).unwrap();
     assert_eq!(
         sum.get(parent.time_with_segment(6, 0).unwrap())
@@ -228,7 +238,12 @@ fn zoom_out_resolves_parents_overlapping_in_t() {
     table.insert(a, 1);
     table.insert(b, 10);
 
-    let out = table.query().zoom_out(5, Sum).get(..).into_map().unwrap();
+    let out = table
+        .query()
+        .zoom_out(5, Sum)
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
     let parent = FlexId::new(5, 0, 5, 0, 5, 0).unwrap();
     let mut expected = SpatialIdMap::<i32>::new();
     expected.insert(parent.time_with_segment(6, 0).unwrap(), 1);
@@ -252,7 +267,7 @@ proptest::proptest! {
             .query()
             .zoom_out(target_z, Sum)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
 
         let mut expected = SpatialIdMap::<i32>::new();
