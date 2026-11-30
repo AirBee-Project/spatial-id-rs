@@ -11,7 +11,7 @@ use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::{AllowedIntervals, Error, FlexId, StorageError};
 use crate::{RangeId, SingleId, ZoomLevel};
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use core::marker::PhantomData;
 use std::{collections::HashMap, path::Path};
 
@@ -24,8 +24,8 @@ pub(crate) struct FlexTreeCore<V> {
     roots: [Option<PageId>; 2],
     /// 最後にコミットしたときの [`roots`](Self::roots)。[`abort`](Self::abort) で戻す先。
     committed_roots: [Option<PageId>; 2],
-    /// [`DiskValue::type_name`] のチェックサム。
-    value_type: u32,
+    /// [`DiskValue::type_name`]。
+    value_type: String,
     value: PhantomData<fn() -> V>,
 }
 
@@ -43,12 +43,13 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
         file.reserve(meta_page_count);
 
-        let value_type = MetaPage::value_type::<V>();
+        let value_type = V::type_name();
 
-        let (generation, roots) = match MetaPage::latest(&meta_pages, value_type)? {
+        let (generation, roots) = match MetaPage::latest(&meta_pages, &value_type)? {
             Some(meta) => (meta.generation(), meta.roots()?),
             None if is_new_file => {
-                Self::write_meta_page(&file, &MetaPage::new(0, [None, None], value_type)).await?;
+                let meta = MetaPage::new(0, [None, None], &value_type)?;
+                Self::write_meta_page(&file, &meta).await?;
                 (0, [None, None])
             }
             None => return Err(StorageError::Corrupt.into()),
@@ -302,7 +303,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// 世代 `generation` のメタページに今のルートを書き、永続化する。
     async fn write_meta(&mut self, generation: u64) -> Result<(), StorageError> {
-        let meta = MetaPage::new(generation, self.roots, self.value_type);
+        let meta = MetaPage::new(generation, self.roots, &self.value_type)?;
         Self::write_meta_page(&self.file, &meta).await?;
         self.generation = generation;
         self.committed_roots = self.roots;

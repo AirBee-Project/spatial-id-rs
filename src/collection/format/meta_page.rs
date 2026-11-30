@@ -1,7 +1,7 @@
-use super::{DiskValue, Page, PageId};
+use super::{Page, PageId};
 use crate::StorageError;
 use alloc::boxed::Box;
-use zerocopy::byteorder::{BigEndian, U32, U64};
+use zerocopy::byteorder::{BigEndian, U16, U64};
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
 /// コミットのたびに書く、ルートの位置を残すページ。
@@ -10,45 +10,78 @@ use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 #[derive(Clone, FromBytes, IntoBytes, Immutable, KnownLayout)]
 #[repr(C)]
 pub(crate) struct MetaPage {
+    /// disk 形式のファイルであることを示す [`MAGIC`](Self::MAGIC)。
+    magic: [u8; 4],
+    /// ファイル形式の [`VERSION`](Self::VERSION)。
+    version: U16<BigEndian>,
     generation: U64<BigEndian>,
     /// [`FlexId::ROOTS`](crate::FlexId::ROOTS) の各領域のルートのページ番号。0 はメタページの位置でルートには使われないので、ルートがないことを表す。
     roots: [U64<BigEndian>; 2],
-    /// 値の型名
-    value_type: U32<BigEndian>,
+    /// [`value_type`](Self::value_type) のバイト長。
+    value_type_len: u8,
+    /// [`DiskValue::type_name`] の UTF-8。`value_type_len` バイトより後ろは 0 で埋める。
+    value_type: [u8; 255],
 }
 
 impl MetaPage {
     /// メタページを置く 2 ページ。
     pub(crate) const PAGE_IDS: [PageId; 2] = [PageId(0), PageId(1)];
 
-    pub(crate) fn new(generation: u64, roots: [Option<PageId>; 2], value_type: u32) -> Self {
-        MetaPage {
+    const MAGIC: [u8; 4] = *b"SPID";
+
+    /// 形式を変えたら上げる。違うバージョンのファイルは開かない。
+    const VERSION: u16 = 1;
+
+    /// 値の型の名前 `value_type` が 255 バイトを超えると [`StorageError::Incompatible`] を返す。
+    pub(crate) fn new(
+        generation: u64,
+        roots: [Option<PageId>; 2],
+        value_type: &str,
+    ) -> Result<Self, StorageError> {
+        let name = value_type.as_bytes();
+        let value_type_len = u8::try_from(name.len()).map_err(|_| StorageError::Incompatible)?;
+        let mut padded = [0; 255];
+        padded[..name.len()].copy_from_slice(name);
+        Ok(MetaPage {
+            magic: Self::MAGIC,
+            version: U16::new(Self::VERSION),
             generation: U64::new(generation),
             roots: roots.map(|root| U64::new(root.map_or(0, |page_id| page_id.0))),
-            value_type: U32::new(value_type),
-        }
-    }
-
-    /// 値の型 `V` を見分けるための値。[`DiskValue::type_name`] のチェックサム。
-    pub(crate) fn value_type<V: DiskValue>() -> u32 {
-        crc32c::crc32c(V::type_name().as_bytes())
+            value_type_len,
+            value_type: padded,
+        })
     }
 
     /// 読み出したメタページ `pages` のうち、チェックサムが合い世代が最も大きいもの。
     ///
-    /// どれもチェックサムが合わなければ [`None`]。値の型が `value_type` と違えば [`StorageError::Incompatible`] を返す。
-    pub(crate) fn latest(
-        pages: &[Box<Page>],
-        value_type: u32,
-    ) -> Result<Option<&Self>, StorageError> {
-        let latest = pages
+    /// どれもチェックサムが合わなければ [`None`]。disk 形式のファイルでなければ [`StorageError::Corrupt`]、
+    /// 形式のバージョンか値の型が `value_type` と違えば [`StorageError::Incompatible`] を返す。
+    pub(crate) fn latest<'a>(
+        pages: &'a [Box<Page>],
+        value_type: &str,
+    ) -> Result<Option<&'a Self>, StorageError> {
+        let Some(latest) = pages
             .iter()
             .filter_map(|page| page.try_head_as::<Self>().ok())
-            .max_by_key(|meta| meta.generation());
-        match latest {
-            Some(meta) if meta.value_type.get() != value_type => Err(StorageError::Incompatible),
-            latest => Ok(latest),
+            .max_by_key(|meta| meta.generation())
+        else {
+            return Ok(None);
+        };
+        if latest.magic != Self::MAGIC {
+            return Err(StorageError::Corrupt);
         }
+        if latest.version.get() != Self::VERSION || latest.value_type()? != value_type {
+            return Err(StorageError::Incompatible);
+        }
+        Ok(Some(latest))
+    }
+
+    /// ファイルを作ったときの値の型の名前。
+    pub(crate) fn value_type(&self) -> Result<&str, StorageError> {
+        self.value_type
+            .get(..usize::from(self.value_type_len))
+            .and_then(|name| core::str::from_utf8(name).ok())
+            .ok_or(StorageError::Corrupt)
     }
 
     pub(crate) fn generation(&self) -> u64 {

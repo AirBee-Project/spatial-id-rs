@@ -35,7 +35,7 @@ pub enum StorageError {
     Corrupt,
     /// ディスク I/O を担うスレッドが止まっていて、要求を処理できない。
     WorkerStopped,
-    /// ファイルを作ったときの値の型が、開こうとした型と合わない。
+    /// ファイル形式のバージョンか、ファイルを作ったときの値の型が、開こうとしたものと合わない。
     Incompatible,
     /// ほかのハンドルがファイルを開いていて、排他ロックを取れない。同じプロセスの中で同じファイルを2回開いた場合も含む。
     Locked,
@@ -384,7 +384,7 @@ impl fmt::Display for StorageError {
             StorageError::Io { message, .. } => write!(f, "I/O error: {message}"),
             StorageError::Corrupt => write!(f, "corrupt file"),
             StorageError::WorkerStopped => write!(f, "disk I/O worker stopped"),
-            StorageError::Incompatible => write!(f, "incompatible value type"),
+            StorageError::Incompatible => write!(f, "incompatible file version or value type"),
             StorageError::Locked => write!(f, "file is locked by another handle"),
             StorageError::ValueTooLarge => write!(f, "value is too large"),
         }

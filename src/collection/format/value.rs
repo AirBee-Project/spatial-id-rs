@@ -4,6 +4,20 @@ use alloc::{string::String, vec::Vec};
 /// [`SpatialIdMap`](crate::collection::disk::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
 pub trait DiskValue: Clone {
     /// ファイルに記録し、別の型で開こうとしたときに見つけるための名前。型ごとに一意にし、後から変えないこと。
+    /// 255 バイトを超える名前のファイルは作れない。
+    ///
+    /// ほかの言語からも読めるよう、組み込みの型は言語に依存しない名前を返す。
+    ///
+    /// | Rust の型 | 名前 | バイト列 |
+    /// |---|---|---|
+    /// | `()` | `unit` | 空 |
+    /// | `bool` | `bool` | 1 バイト。`0` か `1` |
+    /// | `u8`〜`u128`、`i8`〜`i128` | Rust の型と同じ | ビッグエンディアン。符号付きは 2 の補数 |
+    /// | `[u8; N]` | `bytes[N]` | そのまま |
+    /// | `Vec<u8>` | `bytes` | そのまま |
+    /// | `String` | `string` | UTF-8 |
+    ///
+    /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
     fn type_name() -> String;
 
     /// 自身のバイト列を返す。
@@ -17,7 +31,7 @@ pub trait DiskValue: Clone {
 
 impl DiskValue for () {
     fn type_name() -> String {
-        "()".into()
+        "unit".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -76,7 +90,7 @@ impl DiskValue for bool {
 
 impl<const N: usize> DiskValue for [u8; N] {
     fn type_name() -> String {
-        format!("[u8; {N}]")
+        format!("bytes[{N}]")
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -90,7 +104,7 @@ impl<const N: usize> DiskValue for [u8; N] {
 
 impl DiskValue for Vec<u8> {
     fn type_name() -> String {
-        "Vec<u8>".into()
+        "bytes".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -104,7 +118,7 @@ impl DiskValue for Vec<u8> {
 
 impl DiskValue for String {
     fn type_name() -> String {
-        "String".into()
+        "string".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
