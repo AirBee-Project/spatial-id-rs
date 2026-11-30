@@ -1,4 +1,4 @@
-use super::page::{Page, PageId};
+use crate::collection::format::{Page, PageId};
 use crate::error::StorageError;
 use alloc::{boxed::Box, vec::Vec};
 use compio::{buf::IoBuf, buf::IoBufMut, buf::SetLen, io::AsyncReadAt, io::AsyncWriteAtExt};

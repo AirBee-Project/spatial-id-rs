@@ -3,9 +3,8 @@
 mod core;
 mod io;
 mod map;
-mod page;
 mod set;
-mod value;
 
-pub use self::{core::Iter, io::IoStats, value::DiskValue};
+pub use self::{core::Iter, io::IoStats};
 pub use self::{map::SpatialIdMap, set::SpatialIdSet};
+pub use crate::collection::format::DiskValue;

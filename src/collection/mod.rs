@@ -2,6 +2,8 @@
 
 #[cfg(feature = "disk")]
 pub mod disk;
+#[cfg(feature = "disk")]
+mod format;
 mod iter;
 #[cfg(feature = "unstable")]
 pub(crate) mod json;

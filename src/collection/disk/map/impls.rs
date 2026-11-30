@@ -1,5 +1,5 @@
 use super::SpatialIdMap;
-use crate::collection::{IdIter, disk::DiskValue, disk::core::Iter};
+use crate::collection::{IdIter, disk::core::Iter, format::DiskValue};
 use crate::query::{CancellationToken, QueryIter, QueryStream, SafeValue, Source};
 use crate::{Error, RangeId};
 

@@ -2,14 +2,11 @@ mod compact;
 mod edit;
 mod impls;
 mod iter;
-mod leaves;
-mod meta_page;
-mod node;
-mod node_page;
+use self::edit::Op;
 pub use self::iter::Iter;
-pub(crate) use self::node::EncodedValue;
-use self::{edit::Op, leaves::Leaves, meta_page::MetaPage, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, IoStats, io::PagedFile, page::Page, page::PageId};
+use crate::collection::disk::{IoStats, io::PagedFile};
+use crate::collection::format::{DiskValue, EncodedValue, Leaves, MetaPage};
+use crate::collection::format::{Node, NodePage, Page, PageId};
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::{AllowedIntervals, Error, FlexId, StorageError};
@@ -143,12 +140,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// [`get_overlapping`](Self::get_overlapping) と同じ領域と値を同じ順に返すが、ページを同期的に読みながら 1 件ずつ返す。
     pub fn get_overlapping_sync(&self, targets: &[RangeId]) -> Iter<'_, V> {
-        Iter::new(self, Self::overlap_targets(targets))
-    }
-
-    /// `targets` と重なる領域だけを辿るための判定。全体が対象なら [`None`] を返し、Node ごとの交差判定を省いて全件を辿らせる。
-    fn overlap_targets(targets: &[RangeId]) -> Option<OverlapTargets> {
-        (!targets.contains(&RangeId::WHOLE)).then(|| OverlapTargets::new(targets.iter().copied()))
+        Iter::new(self, Leaves::overlap_targets(targets))
     }
 
     /// 値を持つ領域と値を、ページ単位で同期的に読み出しながら返すイテレーター。
