@@ -1,11 +1,11 @@
-[`SpatialIdSet`](crate::collection::SpatialIdSet) と [`SpatialIdMap`](crate::collection::SpatialIdMap) で空間IDをまとめて扱う方法。
+[`SpatialIdSet`](crate::collection::mem::SpatialIdSet) と [`SpatialIdMap`](crate::collection::mem::SpatialIdMap) で空間IDをまとめて扱う方法。
 
 大量の空間IDを扱うときは、コレクションにまとめる。
 
 | 型 | 保持するもの | 向いている用途 |
 | :--- | :--- | :--- |
-| [`SpatialIdSet`](crate::collection::SpatialIdSet) | 空間IDの集合 | 領域の有無の判定、和・積・差の集合演算 |
-| [`SpatialIdMap<V>`](crate::collection::SpatialIdMap) | 空間IDごとの値 | リスク値や属性の管理、値による絞り込み |
+| [`SpatialIdSet`](crate::collection::mem::SpatialIdSet) | 空間IDの集合 | 領域の有無の判定、和・積・差の集合演算 |
+| [`SpatialIdMap<V>`](crate::collection::mem::SpatialIdMap) | 空間IDごとの値 | リスク値や属性の管理、値による絞り込み |
 
 どちらも重なった空間IDを1つにし、まとめられる部分は大きな単位にまとめて保持する。
 そのため、`SingleId` を1個ずつ持つより、少ないメモリで大きな領域を扱える。
@@ -21,7 +21,7 @@
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-use spatial_id::collection::SpatialIdSet;
+use spatial_id::collection::mem::SpatialIdSet;
 use spatial_id::{RangeId, SingleId};
 
 let mut set = SpatialIdSet::new();
@@ -46,7 +46,7 @@ for id in set.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdSet;
+# use spatial_id::collection::mem::SpatialIdSet;
 # use spatial_id::{RangeId, SingleId};
 # let mut set = SpatialIdSet::new();
 # set.insert(SingleId::new(20, 9, 931389, 412900)?);
@@ -70,7 +70,7 @@ for range in set.iter() {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdSet;
+# use spatial_id::collection::mem::SpatialIdSet;
 # use spatial_id::{RangeId, SingleId};
 # let mut set = SpatialIdSet::new();
 # set.insert(SingleId::new(20, 9, 931389, 412900)?);
@@ -96,7 +96,7 @@ for found in set.get(target) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdSet;
+# use spatial_id::collection::mem::SpatialIdSet;
 # use spatial_id::{RangeId, SingleId};
 # let mut set = SpatialIdSet::new();
 # set.insert(SingleId::new(20, 9, 931389, 412900)?);
@@ -127,7 +127,7 @@ for rest in set.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-use spatial_id::collection::SpatialIdSet;
+use spatial_id::collection::mem::SpatialIdSet;
 use spatial_id::RangeId;
 
 let mut a = SpatialIdSet::new();
@@ -183,7 +183,7 @@ print_ids(&a - &b);
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-use spatial_id::collection::SpatialIdMap;
+use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::SingleId;
 
 let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
@@ -210,7 +210,7 @@ for (id, v) in map.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::SingleId;
 # let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 # map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
@@ -234,7 +234,7 @@ for (range, v) in map.iter() {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::{RangeId, SingleId};
 # let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 # map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
@@ -276,7 +276,7 @@ for (id, v) in map.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::SingleId;
 # let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 # map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
@@ -310,7 +310,7 @@ Some((30, 80))
 ```rust
 # #[cfg(feature = "unstable")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use spatial_id::collection::SpatialIdMap;
+use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::SingleId;
 
 let mut map: SpatialIdMap<u32> = SpatialIdMap::new();

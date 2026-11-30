@@ -10,11 +10,11 @@
 # Query の基本
 
 `SpatialIdSet` と `SpatialIdMap` は [`Source`](crate::query::Source) トレイトを実装していて、`query()` で Query を始められる。
-演算をつないだあと、`get` で評価する範囲を指定し、`into_map` か `into_set` で結果を受け取る。
+演算をつないだあと、`get` で評価する範囲を指定し、`collect` で結果を受け取る。
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-use spatial_id::collection::SpatialIdMap;
+use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::query::Source;
 use spatial_id::SingleId;
 
@@ -24,7 +24,11 @@ map.insert(SingleId::new(20, 9, 931390, 412900)?, 80);
 map.insert(SingleId::new(20, 9, 931391, 412900)?, 100);
 
 // 値が 50 以上の部分だけを残す
-let high = map.query().filter_in(50..).get(..).into_map()?;
+let high: SpatialIdMap<_> = map
+    .query()
+    .filter_values(|v| *v >= 50)
+    .get(..)
+    .collect::<Result<_, _>>()?;
 
 for (id, v) in high.flat_single_ids(None) {
     println!("({id}, {v}),");
@@ -47,7 +51,7 @@ for (id, v) in high.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 # let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
@@ -55,7 +59,7 @@ for (id, v) in high.flat_single_ids(None) {
 # map.insert(SingleId::new(20, 9, 931390, 412900)?, 80);
 # map.insert(SingleId::new(20, 9, 931391, 412900)?, 100);
 let target = SingleId::new(20, 9, 931390, 412900)?;
-let part = map.query().get(target).into_map()?;
+let part: SpatialIdMap<_> = map.query().get(target).collect::<Result<_, _>>()?;
 for (id, v) in part.flat_single_ids(None) {
     println!("({id}, {v}),");
 }
@@ -77,14 +81,14 @@ for (id, v) in part.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
 
 // ズームレベル 20 で東に2個ずらす
-let moved = map.query().shift_x(20, 2).get(..).into_map()?;
+let moved: SpatialIdMap<_> = map.query().shift_x(20, 2).get(..).collect::<Result<_, _>>()?;
 
 for (id, _) in moved.flat_single_ids(None) {
     println!("{id},");
@@ -107,7 +111,7 @@ for (id, _) in moved.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 use spatial_id::query::merge_policy::Max;
@@ -116,7 +120,11 @@ let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 map.insert(SingleId::new(20, 0, 931389, 412900)?, 100);
 
 // f = 0〜3 に引き伸ばす
-let extruded = map.query().extrude_f(20, 0, 3, Max).get(..).into_map()?;
+let extruded: SpatialIdMap<_> = map
+    .query()
+    .extrude_f(20, 0, 3, Max)
+    .get(..)
+    .collect::<Result<_, _>>()?;
 
 for (id, _) in extruded.flat_single_ids(None) {
     println!("{id},");
@@ -143,7 +151,7 @@ for (id, _) in extruded.flat_single_ids(None) {
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 use spatial_id::query::{merge_policy::Max, FalloffPattern};
@@ -152,11 +160,11 @@ let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 map.insert(SingleId::new(20, 0, 931389, 412900)?, 100);
 
 // X 方向に、4個先で 0 になるよう直線的に減らす
-let spread = map
+let spread: SpatialIdMap<_> = map
     .query()
     .falloff_x(20, 4, None, FalloffPattern::Linear, Max)
     .get(..)
-    .into_map()?;
+    .collect::<Result<_, _>>()?;
 
 let values: Vec<u32> = spread.flat_single_ids(None).map(|(_, v)| *v).collect();
 println!("{values:?}");
@@ -187,7 +195,7 @@ println!("{values:?}");
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 use spatial_id::query::merge_policy::Max;
@@ -197,7 +205,11 @@ map.insert(SingleId::new(20, 9, 931390, 412900)?, 80);
 map.insert(SingleId::new(20, 9, 931391, 412900)?, 100);
 
 // 2つは同じ親に入るので、大きいほうの 100 が残る
-let coarse = map.query().zoom_out(19, Max).get(..).into_map()?;
+let coarse: SpatialIdMap<_> = map
+    .query()
+    .zoom_out(19, Max)
+    .get(..)
+    .collect::<Result<_, _>>()?;
 
 for (id, v) in coarse.flat_single_ids(None) {
     println!("({id}, {v}),");
@@ -216,19 +228,22 @@ for (id, v) in coarse.flat_single_ids(None) {
 
 | メソッド | 内容 |
 | :--- | :--- |
-| `filter_eq` / `filter_in` / `filter_not_in` | 値で絞り込む |
 | `map_values` / `filter_values` / `filter_map_values` | 値を関数で変換・選別する |
 | `map` / `filter` / `filter_map` | 空間IDと値の組を関数で変換・選別する |
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 let mut map: SpatialIdMap<u32> = SpatialIdMap::new();
 map.insert(SingleId::new(20, 9, 931389, 412900)?, 30);
 
-let doubled = map.query().map_values(|v| v * 2).get(..).into_map()?;
+let doubled: SpatialIdMap<_> = map
+    .query()
+    .map_values(|v| v * 2)
+    .get(..)
+    .collect::<Result<_, _>>()?;
 println!("{:?}", doubled.value_range());
 # Ok(())
 # }
@@ -238,7 +253,7 @@ println!("{:?}", doubled.value_range());
 Some((60, 60))
 ```
 
-![中心ほど値が大きいマップ（左）から、filter_in(40..80) で絞り込んだ例（右）][query_filter_in]
+![中心ほど値が大きいマップ（左）から、filter_values で 40..80 に絞り込んだ例（右）][query_filter_in]
 
 # 合成
 
@@ -247,7 +262,7 @@ Some((60, 60))
 
 ```rust
 # fn main() -> Result<(), spatial_id::Error> {
-# use spatial_id::collection::SpatialIdMap;
+# use spatial_id::collection::mem::SpatialIdMap;
 # use spatial_id::query::Source;
 # use spatial_id::SingleId;
 use spatial_id::query::merge_policy::Sum;
@@ -260,7 +275,7 @@ let mut b: SpatialIdMap<u32> = SpatialIdMap::new();
 b.insert(SingleId::new(20, 9, 931390, 412900)?, 5);
 
 // 重なった 931390 は 80 + 5 = 85 になる
-let merged = a.query().merge(b, Sum).get(..).into_map()?;
+let merged: SpatialIdMap<_> = a.query().merge(b, Sum).get(..).collect::<Result<_, _>>()?;
 
 let values: Vec<u32> = merged.flat_single_ids(None).map(|(_, v)| *v).collect();
 println!("{values:?}");
@@ -305,7 +320,7 @@ println!("{values:?}");
 ```rust,no_run
 # #[cfg(feature = "unstable")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use spatial_id::collection::SpatialIdMap;
+use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::query::merge_policy::{Average, Max};
 use spatial_id::query::{FalloffPattern, Source};
 
@@ -327,12 +342,12 @@ let bldg_risk = bldg
     .falloff_x(25, 10, None, FalloffPattern::QuadraticIn, Max)
     .falloff_y(25, 10, None, FalloffPattern::QuadraticIn, Max);
 
-let risk = bldg_risk
+let risk: SpatialIdMap<_> = bldg_risk
     .merge(tran_risk, Max)
     .zoom_out(23, Average)
-    .filter_in(0..100)
+    .filter_values(|v| (0..100).contains(v))
     .get(..)
-    .into_map()?;
+    .collect::<Result<_, _>>()?;
 
 std::fs::write("riskmap.json", serde_json::to_string(&risk)?)?;
 # Ok(())

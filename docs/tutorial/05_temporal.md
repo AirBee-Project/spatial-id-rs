@@ -94,7 +94,7 @@ println!("{range}");
 ```rust
 # #[cfg(feature = "temporal_id")]
 # fn main() -> Result<(), spatial_id::Error> {
-use spatial_id::collection::SpatialIdSet;
+use spatial_id::collection::mem::SpatialIdSet;
 use spatial_id::time::Interval;
 use spatial_id::{RangeId, SingleId};
 

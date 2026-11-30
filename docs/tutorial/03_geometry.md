@@ -183,7 +183,7 @@ let polygon = Polygon::new(vec![
     Coordinate::new(35.6810, 139.7675, 0.0)?,
     Coordinate::new(35.6818, 139.7675, 0.0)?,
     Coordinate::new(35.6818, 139.7665, 0.0)?,
-]);
+])?;
 
 let set = polygon.cover_set(22)?;
 println!("{}", set.count());
