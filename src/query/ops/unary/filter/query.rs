@@ -1,8 +1,8 @@
 use super::Filter;
 use crate::FlexId;
-use crate::query::{Query, SafeValue};
+use crate::query::{Query, ReadMode, SafeValue};
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// 各要素の [`FlexId`] と値を `f` に渡し、`true` を返した要素だけを残す。
     ///
     /// `f` に渡る [`FlexId`] は、同じ値を持つ領域の断片である。切れ方は木の状態や

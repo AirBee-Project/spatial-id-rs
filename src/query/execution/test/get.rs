@@ -250,7 +250,19 @@ struct FailingSource;
 
 impl crate::Source for FailingSource {
     type Value = u32;
+    type Mode = crate::query::ReadSync;
 
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [crate::RangeId],
+        token: &'a crate::CancellationToken,
+    ) -> crate::query::QueryStream<'a, u32> {
+        let items = crate::query::SyncSource::read(self, targets, token).unwrap();
+        alloc::boxed::Box::pin(futures_util::stream::iter(items))
+    }
+}
+
+impl crate::query::SyncSource for FailingSource {
     fn read<'a>(
         &'a self,
         _targets: &[crate::RangeId],

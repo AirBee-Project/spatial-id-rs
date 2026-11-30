@@ -1,8 +1,8 @@
 use crate::Error;
 use crate::query::Query;
-use crate::query::SafeValue;
+use crate::query::{ReadMode, SafeValue};
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// 各値を `f` に渡し、[`Some`] なら値を写し、[`None`] なら取り除く。値は別の型へ写せる。
     ///
     /// 動作例:
@@ -20,7 +20,7 @@ impl<V: SafeValue + 'static> Query<V> {
     ///     .unwrap();
     /// assert_eq!(out.iter().map(|(_, v)| v.as_str()).collect::<Vec<_>>(), ["15"]);
     /// ```
-    pub fn filter_map_values<U, F>(self, f: F) -> Query<U>
+    pub fn filter_map_values<U, F>(self, f: F) -> Query<U, M>
     where
         U: SafeValue + 'static,
         F: Fn(V) -> Option<U> + Send + Sync + 'static,
@@ -30,7 +30,7 @@ impl<V: SafeValue + 'static> Query<V> {
 
     /// 各値を `f` に渡し、`Ok(Some(_))` なら値を写し、`Ok(None)` なら取り除く。
     /// [`Err`] を返した時点で変換を打ち切り、そのエラーを評価結果として返す。
-    pub fn try_filter_map_values<U, E, F>(self, f: F) -> Query<U>
+    pub fn try_filter_map_values<U, E, F>(self, f: F) -> Query<U, M>
     where
         U: SafeValue + 'static,
         E: Into<Error>,
@@ -40,7 +40,7 @@ impl<V: SafeValue + 'static> Query<V> {
     }
 
     /// 各値を `f` で写す。値は別の型へ写せる。
-    pub fn map_values<U, F>(self, f: F) -> Query<U>
+    pub fn map_values<U, F>(self, f: F) -> Query<U, M>
     where
         U: SafeValue + 'static,
         F: Fn(V) -> U + Send + Sync + 'static,

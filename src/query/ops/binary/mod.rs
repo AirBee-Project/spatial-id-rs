@@ -184,8 +184,10 @@ pub(crate) fn run_binary<'a, V: SafeValue + 'static>(
 #[cfg(test)]
 mod test {
     use crate::query::merge_policy::Sum;
-    use crate::query::query_iter::QueryIter;
+    use crate::query::query_iter::{QueryIter, QueryStream};
+    use crate::query::{ReadSync, SyncSource};
     use crate::{CancellationToken, Error, FlexId, RangeId, Source, SpatialIdMap};
+    use alloc::boxed::Box;
 
     use alloc::vec::Vec;
     use proptest::prelude::*;
@@ -247,7 +249,20 @@ mod test {
 
     impl Source for PanicSource {
         type Value = i32;
+        type Mode = ReadSync;
 
+        fn read_async<'a>(
+            &'a self,
+            targets: &'a [RangeId],
+            token: &'a CancellationToken,
+        ) -> QueryStream<'a, i32> {
+            Box::pin(futures_util::stream::iter(
+                self.read(targets, token).unwrap(),
+            ))
+        }
+    }
+
+    impl SyncSource for PanicSource {
         fn read<'a>(
             &'a self,
             _targets: &[RangeId],

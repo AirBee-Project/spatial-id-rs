@@ -1,8 +1,7 @@
+use crate::query::Query;
 use crate::query::cancellation::CancellationToken;
 use crate::query::query_iter::{QueryIter, QueryStream};
-use crate::query::{Node, Query};
 use crate::{Error, RangeId};
-use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 /// [`Query`] が扱える値。条件を満たす型には自動で実装される。
@@ -14,7 +13,11 @@ impl<T: PartialEq + Clone + Send + Sync> SafeValue for T {}
 ///
 /// # 実装の仕方
 ///
-/// [`read`](Self::read) は [`QueryIter`] の制約を満たす列を返す。
+/// 同期でも読めるなら [`Mode`](Self::Mode) を [`ReadSync`] にして [`SyncSource`] も実装する。
+/// ネットワーク越しに読むなど、非同期でしか読めないなら [`ReadAsync`] にする。
+/// [`ReadAsync`] の入力源を含む [`Query`] は、[`QueryOutput::next_async`](crate::query::QueryOutput::next_async) でしか評価できない。
+///
+/// 返す列は [`QueryIter`] の制約を満たす。
 /// [`QueryIter`] を作る `QueryIter::from_ordered` は `unstable` feature でだけ公開されるので、
 /// クレートの外で実装するにはこの feature が要る。
 ///
@@ -26,36 +29,118 @@ impl<T: PartialEq + Clone + Send + Sync> SafeValue for T {}
 pub trait Source: Send + Sync {
     type Value: SafeValue;
 
-    /// `targets` のどれかと重なる要素を、それぞれ1回ずつ、[`QueryIter`] の制約を満たす列で返す。
+    /// 同期で読めるなら [`ReadSync`]、非同期でしか読めないなら [`ReadAsync`]。
+    type Mode: ReadMode;
+
+    /// `targets` のどれかと重なる要素を、それぞれ1回ずつ、[`QueryIter`] の制約を満たす順に非同期に返す。
     ///
     /// `targets` は互いに重なっていてもよく、順序も問わない。
     /// 返す要素は `targets` の外にはみ出していてもよい。
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, Self::Value>;
+
+    fn query(self) -> Query<Self::Value, Self::Mode>
+    where
+        Self: Sized + 'static + Into<Query<Self::Value, Self::Mode>>,
+    {
+        self.into()
+    }
+}
+
+/// 同期でも読める [`Source`]。
+pub trait SyncSource: Source<Mode = ReadSync> {
+    /// [`read_async`](Source::read_async) と同じ要素を、[`QueryIter`] で同期に返す。
     fn read<'a>(
         &'a self,
         targets: &[RangeId],
         token: &CancellationToken,
     ) -> Result<QueryIter<'a, Self::Value>, Error>;
+}
 
-    /// [`read`](Self::read) と同じ要素を、非同期に返す。
-    ///
-    /// 既定では [`read`](Self::read) の結果をそのまま返す。ネットワーク越しに読むなど、
-    /// 読み出しを待つ必要がある入力源が実装する。[`QueryOutput::next_async`](crate::query::QueryOutput::next_async) で評価するときに呼ばれる。
+/// [`Query`] を同期で評価できるかを表す型。[`ReadSync`] と [`ReadAsync`] だけが実装する。
+pub trait ReadMode: sealed::Sealed + Send + Sync + 'static {
+    /// この読み方と `M` の入力源を組み合わせた [`Query`] の読み方。どちらかが [`ReadAsync`] なら [`ReadAsync`]。
+    type Join<M: ReadMode>: ReadMode;
+}
+
+/// 同期でも非同期でも評価できる。
+pub enum ReadSync {}
+
+/// 非同期でしか評価できない。
+pub enum ReadAsync {}
+
+impl ReadMode for ReadSync {
+    type Join<M: ReadMode> = M;
+}
+
+impl ReadMode for ReadAsync {
+    type Join<M: ReadMode> = ReadAsync;
+}
+
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::ReadSync {}
+    impl Sealed for super::ReadAsync {}
+}
+
+/// [`Query`] の木に置く、読み方を消した入力源。
+pub(crate) trait DynSource<V>: Send + Sync {
+    /// [`SyncSource::read`] と同じ。同期の評価は [`ReadSync`] の [`Query`] からしか始まらないので、[`ReadAsync`] の入力源では呼ばれない。
+    fn read<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, V>, Error>;
+
     fn read_async<'a>(
         &'a self,
         targets: &'a [RangeId],
         token: &'a CancellationToken,
-    ) -> QueryStream<'a, Self::Value> {
-        let items = self
-            .read(targets, token)
-            .unwrap_or_else(|e| QueryIter::new(core::iter::once(Err(e))));
-        Box::pin(futures_util::stream::iter(items))
+    ) -> QueryStream<'a, V>;
+}
+
+/// [`ReadSync`] の入力源を [`DynSource`] にする包み。
+pub(crate) struct SyncBox<S>(pub(crate) S);
+
+/// [`ReadAsync`] の入力源を [`DynSource`] にする包み。
+pub(crate) struct AsyncBox<S>(pub(crate) S);
+
+impl<S: SyncSource> DynSource<S::Value> for SyncBox<S> {
+    fn read<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, S::Value>, Error> {
+        self.0.read(targets, token)
     }
 
-    fn query(self) -> Query<Self::Value>
-    where
-        Self: Sized + 'static,
-    {
-        Query(Node::Source(Box::new(self)))
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, S::Value> {
+        self.0.read_async(targets, token)
+    }
+}
+
+impl<S: Source<Mode = ReadAsync>> DynSource<S::Value> for AsyncBox<S> {
+    fn read<'a>(
+        &'a self,
+        _targets: &[RangeId],
+        _token: &CancellationToken,
+    ) -> Result<QueryIter<'a, S::Value>, Error> {
+        unreachable!("ReadAsync の入力源を同期で評価した")
+    }
+
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, S::Value> {
+        self.0.read_async(targets, token)
     }
 }
 
