@@ -23,7 +23,7 @@ fn bench_extrude(c: &mut Criterion) {
                     t.query()
                         .extrude_x(24, 0, d as u32, Max)
                         .get(..)
-                        .into_map()
+                        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()
                 },
                 BatchSize::SmallInput,
@@ -40,7 +40,7 @@ fn bench_extrude(c: &mut Criterion) {
                     t.query()
                         .extrude_y(24, 0, d as u32, Max)
                         .get(..)
-                        .into_map()
+                        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()
                 },
                 BatchSize::SmallInput,
@@ -57,7 +57,7 @@ fn bench_extrude(c: &mut Criterion) {
                     t.query()
                         .extrude_f(24, 0, d, Max)
                         .get(..)
-                        .into_map()
+                        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()
                 },
                 BatchSize::SmallInput,
@@ -76,7 +76,7 @@ fn bench_extrude(c: &mut Criterion) {
                         .extrude_y(24, 0, d as u32, Max)
                         .extrude_f(24, 0, d, Max)
                         .get(..)
-                        .into_map()
+                        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()
                 },
                 BatchSize::SmallInput,

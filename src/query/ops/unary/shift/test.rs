@@ -29,7 +29,7 @@ proptest! {
                 .query()
                 .shift_fxy(6, f, x, y)
                 .get(..)
-                .into_map();
+                .collect::<Result<crate::SpatialIdMap<_>, _>>();
             let chained = table
                 .clone()
                 .query()
@@ -37,7 +37,7 @@ proptest! {
                 .shift_x(6, x)
                 .shift_y(6, y)
                 .get(..)
-                .into_map();
+                .collect::<Result<crate::SpatialIdMap<_>, _>>();
             prop_assert_eq!(fused.is_ok(), chained.is_ok(), "({:?})", (f, x, y));
             if let (Ok(fused), Ok(chained)) = (fused, chained) {
                 prop_assert_eq!(fused, chained, "({:?})", (f, x, y));
@@ -56,11 +56,11 @@ proptest! {
                 .query()
                 .shift_fxy(6, f, x, y)
                 .get(..)
-                .into_map()
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
             else {
                 continue;
             };
-            let within = query.get(target).into_map().unwrap();
+            let within = query.get(target).collect::<Result<crate::SpatialIdMap<_>, _>>().unwrap();
             let clip = |t: &SpatialIdMap<u32>| -> SpatialIdMap<u32> {
                 t.get(target).map(|(id, v)| (id, *v)).collect()
             };

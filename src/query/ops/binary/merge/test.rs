@@ -20,7 +20,12 @@ fn merge_resolves_overlap_and_keeps_non_overlapping() {
     b.insert(both, bv2);
     b.insert(only_b, bv);
 
-    let out = a.query().merge(b.query(), Sum).get(..).into_map().unwrap();
+    let out = a
+        .query()
+        .merge(b.query(), Sum)
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
 
     assert_eq!(out.get(only_a).next().unwrap().1, &7);
     assert_eq!(out.get(both).next().unwrap().1, &7);
@@ -35,7 +40,12 @@ fn merge_of_two_empty_tables_is_noop() {
     let a = SpatialIdMap::<i32>::new();
     let b = SpatialIdMap::<i32>::new();
 
-    let out = a.query().merge(b.query(), Sum).get(..).into_map().unwrap();
+    let out = a
+        .query()
+        .merge(b.query(), Sum)
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
 
     assert_eq!(out.iter().count(), 0);
 }

@@ -217,7 +217,7 @@ mod test {
                 .query()
                 .intersection(b.clone().query())
                 .get(..)
-                .into_map()
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
                 .unwrap();
             prop_assert_eq!(inter, a.intersection(&b));
 
@@ -226,7 +226,7 @@ mod test {
                 .query()
                 .difference(b.clone().query())
                 .get(..)
-                .into_map()
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
                 .unwrap();
             prop_assert_eq!(diff, a.difference(&b));
 
@@ -235,7 +235,7 @@ mod test {
                 .query()
                 .merge(b.clone().query(), Sum)
                 .get(..)
-                .into_map()
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
                 .unwrap();
             let mut expected_merge = a.clone();
             for (id, &val) in b.iter() {
@@ -282,7 +282,7 @@ mod test {
             .query()
             .intersection(PanicSource.query())
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
         assert!(inter.is_empty());
 
@@ -290,7 +290,7 @@ mod test {
             .query()
             .difference(PanicSource.query())
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
         assert!(diff.is_empty());
     }

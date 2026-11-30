@@ -35,7 +35,7 @@ fn main() {
         .zoom_out(23, Average)
         .filter_values(|v| (0..100).contains(v))
         .get(..)
-        .into_map()
+        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
         .unwrap();
 
     fs::write("riskmap.json", serde_json::to_string(&risk).unwrap()).unwrap();

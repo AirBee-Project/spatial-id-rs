@@ -1,11 +1,26 @@
 use crate::query::cancellation::CancellationToken;
-use crate::query::query_iter::QueryIter;
+use crate::query::query_iter::{BoxFuture, QueryIter};
 use crate::query::{Node, ReadMode, ReadSync, SafeValue};
-use crate::{Error, FlexId, RangeId, SingleId, SpatialIdMap, SpatialIdSet};
+use crate::{Error, FlexId, RangeId, SingleId, SpatialIdSet};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
+use core::pin::Pin;
+use core::task::{Context, Poll, ready};
+use futures_util::{FutureExt, Stream};
 
-/// [`Query::get`](crate::query::Query::get) などの結果を順に返すイテレーター。
+/// [`Query::get`](crate::query::Query::get) などの結果を順に返す列。
+///
+/// [`Stream`] として読むと、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
+/// `M` が [`ReadSync`] のときは [`Iterator`] としても読め、入力源を [`SyncSource::read`](crate::query::SyncSource::read) で読む。
+/// 結果をまとめて受け取るには、[`Iterator::collect`] や `TryStreamExt::try_collect` で受け取るコレクションに集める。
+///
+/// ```
+/// # use spatial_id::collection::mem::SpatialIdMap;
+/// # use spatial_id::query::Source;
+/// # let table = SpatialIdMap::<u32>::new();
+/// let map: SpatialIdMap<u32> = table.query().get(..).collect::<Result<_, _>>()?;
+/// # Ok::<(), spatial_id::Error>(())
+/// ```
 ///
 /// 検証や評価の開始に失敗すると、最初の要素として [`Err`] を返して終わる。
 /// 読み出しや演算に失敗すると、その位置で [`Err`] を返す。
@@ -15,8 +30,6 @@ use core::marker::PhantomData;
 ///
 /// 返す要素は互いに素である。全体を評価したときと [`Query::get_overlapping`](crate::query::Query::get_overlapping) の結果は FlexId の Z-order 列になるが、
 /// [`Query::get`](crate::query::Query::get) で `targets` に切り取った結果は、`targets` の形によって順序が前後することがある。
-///
-/// `M` が [`ReadAsync`](crate::query::ReadAsync) のときは、[`next_async`](Self::next_async) でしか読めない。
 pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
     query: &'a Node<V>,
     targets: Vec<RangeId>,
@@ -29,6 +42,8 @@ pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
     pending: Vec<(FlexId, V)>,
     token: CancellationToken,
     stream: Option<QueryIter<'a, V>>,
+    // Stream として読むときの、評価を始めている途中の Future
+    starting: Option<BoxFuture<'a, Result<QueryIter<'a, V>, Error>>>,
     finished: bool,
     mode: PhantomData<fn() -> M>,
 }
@@ -49,6 +64,7 @@ impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
             pending: Vec::new(),
             token: token.clone(),
             stream: None,
+            starting: None,
             finished: false,
             mode: PhantomData,
         }
@@ -56,16 +72,6 @@ impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
 }
 
 impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
-    /// 結果を [`SpatialIdMap`] にして返す。
-    pub fn into_map(self) -> Result<SpatialIdMap<V>, Error> {
-        self.flex_ids().collect()
-    }
-
-    /// 結果を [`SpatialIdSet`] にして返す。
-    pub fn into_set(self) -> Result<SpatialIdSet, Error> {
-        self.flex_ids().map(|res| res.map(|(id, _)| id)).collect()
-    }
-
     /// 結果を [`FlexId`] で順に返すイテレーターにする。
     ///
     /// 要素の順序や評価の進み方、エラーの返し方は、この [`QueryOutput`] 自身を読む場合と同じ。
@@ -120,58 +126,44 @@ impl<V: SafeValue + 'static> Iterator for QueryOutput<'_, V> {
     }
 }
 
-impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
-    /// [`Iterator::next`] と同じ要素を返すが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
-    ///
-    /// 最初の呼び出しで、全ての入力源から評価に要る範囲を非同期に読む。そのあとの演算と、2 件目からの要素は同期で返す。
-    /// [`ReadAsync`](crate::query::ReadAsync) の入力源を含み、同期では評価できない [`Query`](crate::query::Query) も評価できる。
-    ///
-    /// ```
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::Source;
-    /// # async fn run() -> Result<(), spatial_id::Error> {
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let mut map = SpatialIdMap::new();
-    /// let query = table.query().filter_values(|v| (10..20).contains(v));
-    /// let mut output = query.get(..);
-    /// while let Some(item) = output.next_async().await {
-    ///     let (id, value) = item?;
-    ///     map.insert(id, value);
-    /// }
-    /// # Ok(())
-    /// # }
-    /// ```
-    ///
-    /// # エラー
-    ///
-    /// [`Iterator::next`] と同じ。
-    pub async fn next_async(&mut self) -> Option<Result<(RangeId, V), Error>> {
-        Some(
-            self.next_flex_async()
-                .await?
-                .map(|(id, value)| (RangeId::from(id), value)),
-        )
-    }
+// 中身を pin したまま参照することはないので、`V` によらず動かしてよい
+impl<V: SafeValue + 'static, M: ReadMode> Unpin for QueryOutput<'_, V, M> {}
 
-    /// [`next_flex`](Self::next_flex) と同じ要素を返すが、評価を [`start_async`](Self::start_async) で始める。
-    async fn next_flex_async(&mut self) -> Option<Result<(FlexId, V), Error>> {
-        if self.stream.is_none() && !self.finished {
-            let stream = self.start_async().await;
-            if let Err(e) = self.begin(stream) {
-                return Some(Err(e));
+impl<V: SafeValue + 'static, M: ReadMode> Stream for QueryOutput<'_, V, M> {
+    type Item = Result<(RangeId, V), Error>;
+
+    /// [`Iterator::next`] と同じ要素を返す。最初の要素を読むときに、全ての入力源から評価に要る範囲を非同期に読み、
+    /// そのあとの演算と 2 件目からの要素は同期で返す。
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        if this.stream.is_none() && !this.finished {
+            let starting = match this.starting.as_mut() {
+                Some(starting) => starting,
+                None => match this.prepare() {
+                    Ok(()) => this.starting.insert(
+                        this.query
+                            .stream_within_async(this.targets.clone(), this.token.clone()),
+                    ),
+                    Err(e) => {
+                        this.finished = true;
+                        return Poll::Ready(Some(Err(e)));
+                    }
+                },
+            };
+            let stream = ready!(starting.poll_unpin(cx));
+            this.starting = None;
+            if let Err(e) = this.begin(stream) {
+                return Poll::Ready(Some(Err(e)));
             }
         }
-        self.pull()
+        Poll::Ready(
+            this.pull()
+                .map(|item| item.map(|(id, value)| (RangeId::from(id), value))),
+        )
     }
+}
 
-    /// [`start`](Self::start) と同じく評価を始めるが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
-    async fn start_async(&mut self) -> Result<QueryIter<'a, V>, Error> {
-        self.prepare()?;
-        self.query
-            .stream_within_async(self.targets.clone(), self.token.clone())
-            .await
-    }
-
+impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
     /// 評価を始める前に、Query を検証し、切り取りに使う範囲を用意する。
     fn prepare(&mut self) -> Result<(), Error> {
         self.query.validate()?;

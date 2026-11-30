@@ -14,7 +14,7 @@ fn extrude_f_same_xy_diff_f_resolves_via_policy() {
         .query()
         .extrude_f(10, -1, 1, crate::query::merge_policy::Max)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     for (_, v) in out.flat_single_ids(None) {
@@ -42,21 +42,21 @@ fn extrude_result_is_deterministic_across_runs() {
         t.query()
             .extrude_f(25, 0, 3, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
     let run_x = |t: SpatialIdMap<u32>| {
         t.query()
             .extrude_x(25, 7450000, 7450100, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
     let run_y = |t: SpatialIdMap<u32>| {
         t.query()
             .extrude_y(25, 3301000, 3301100, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
 

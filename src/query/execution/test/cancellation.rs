@@ -17,7 +17,7 @@ fn get_cancellable_stops_immediately_when_already_cancelled() {
         .query()
         .shift_x(10, 1)
         .get_cancellable(bounds, &token)
-        .into_map();
+        .collect::<Result<crate::SpatialIdMap<_>, _>>();
 
     assert_eq!(result, Err(Error::Query(QueryError::Cancelled)));
 }
@@ -33,7 +33,7 @@ fn get_cancellable_completes_when_not_cancelled() {
     let result = table
         .query()
         .get_cancellable(bounds, &token)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let values: alloc::vec::Vec<i32> = result.into_iter().map(|(_, v)| v).collect();
 
@@ -59,7 +59,9 @@ fn cancelling_after_one_side_still_stops_the_query() {
         .merge(right.query(), crate::query::merge_policy::Sum);
 
     assert_eq!(
-        query.get_cancellable(bounds, &token).into_map(),
+        query
+            .get_cancellable(bounds, &token)
+            .collect::<Result<crate::SpatialIdMap<_>, _>>(),
         Err(Error::Query(QueryError::Cancelled))
     );
 }
