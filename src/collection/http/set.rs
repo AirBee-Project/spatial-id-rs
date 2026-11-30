@@ -1,5 +1,5 @@
 use super::tree::RemoteTree;
-use crate::collection::IdIter;
+use crate::collection::SpatialIdIter;
 use crate::query::{CancellationToken, QueryStream, ReadAsync, Source};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::FusedIterator;
@@ -31,9 +31,10 @@ impl SpatialIdSet {
     pub async fn get<S: SpatialId>(
         &self,
         target: S,
-    ) -> Result<IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error> {
+    ) -> Result<SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error>
+    {
         let found = self.inner.get(target.flex_ids()).await?;
-        Ok(IdIter::new(found.into_iter().map(|(id, ())| id)))
+        Ok(SpatialIdIter::new(found.into_iter().map(|(id, ())| id)))
     }
 
     /// 指定した空間IDと接触していたすべての空間IDを返す。
@@ -41,9 +42,10 @@ impl SpatialIdSet {
     pub async fn get_overlapping<S: SpatialId>(
         &self,
         target: S,
-    ) -> Result<IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error> {
+    ) -> Result<SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error>
+    {
         let found = self.inner.get_overlapping([target]).await?;
-        Ok(IdIter::new(found.into_iter().map(|(id, ())| id)))
+        Ok(SpatialIdIter::new(found.into_iter().map(|(id, ())| id)))
     }
 
     /// 集合の内部にある [`FlexId`] の個数を返す。

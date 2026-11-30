@@ -145,7 +145,7 @@ impl<V> FusedIterator for Iter<'_, V> {}
 /// 値を持つ領域と値の組 `(FlexId, V)` を、所有権ごと1つずつ返すイテレーター。
 ///
 /// [`SpatialIdMap::remove`](crate::SpatialIdMap::remove) や [`SpatialIdMap`](crate::SpatialIdMap) の `into_iter` が返す
-/// [`IdIter`](crate::collection::IdIter) に包まれ、[`IdIter::flex_ids`](crate::collection::IdIter::flex_ids) で取り出せる。
+/// [`SpatialIdIter`](crate::collection::SpatialIdIter) に包まれ、[`SpatialIdIter::flex_ids`](crate::collection::SpatialIdIter::flex_ids) で取り出せる。
 #[derive(Debug)]
 pub struct IntoIter<V> {
     stack: Vec<(Node<V>, FlexId)>,

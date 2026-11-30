@@ -1,8 +1,8 @@
 use crate::{FlexId, RangeId, SingleId};
 use core::iter::FusedIterator;
 
-/// [`IdIter`] が返す要素。木が保持する [`FlexId`] を含み、[`RangeId`] と [`SingleId`] の形に変えられる。
-pub trait FlexEntry {
+/// [`SpatialIdIter`] が返す要素。木が保持する [`FlexId`] を含み、[`RangeId`] と [`SingleId`] の形に変えられる。
+pub trait SpatialIdItem {
     /// [`FlexId`] を [`RangeId`] に変えた形。
     type Range;
     /// [`FlexId`] を [`SingleId`] に展開した形。
@@ -13,7 +13,7 @@ pub trait FlexEntry {
     fn into_singles(self) -> impl Iterator<Item = Self::Single>;
 }
 
-impl FlexEntry for FlexId {
+impl SpatialIdItem for FlexId {
     type Range = RangeId;
     type Single = SingleId;
 
@@ -27,7 +27,7 @@ impl FlexEntry for FlexId {
     }
 }
 
-impl<V: Clone> FlexEntry for (FlexId, V) {
+impl<V: Clone> SpatialIdItem for (FlexId, V) {
     type Range = (RangeId, V);
     type Single = (SingleId, V);
 
@@ -43,7 +43,7 @@ impl<V: Clone> FlexEntry for (FlexId, V) {
 }
 
 /// ページを読みながら返すディスク版の要素。失敗は展開せずにそのまま返す。
-impl<T: FlexEntry, E> FlexEntry for Result<T, E> {
+impl<T: SpatialIdItem, E> SpatialIdItem for Result<T, E> {
     type Range = Result<T::Range, E>;
     type Single = Result<T::Single, E>;
 
@@ -64,12 +64,12 @@ impl<T: FlexEntry, E> FlexEntry for Result<T, E> {
 /// コレクションの各メソッドが返すイテレーター。
 ///
 /// 既定では [`FlexId`] を [`RangeId`] に変えて返す。
-/// 木が保持する [`FlexId`] のまま受け取るには [`IdIter::flex_ids`]、
-/// 各要素を [`SingleId`] へ展開するには [`IdIter::single_ids`] を使う。
+/// 木が保持する [`FlexId`] のまま受け取るには [`SpatialIdIter::flex_ids`]、
+/// 各要素を [`SingleId`] へ展開するには [`SpatialIdIter::single_ids`] を使う。
 #[derive(Clone, Debug)]
-pub struct IdIter<I>(I);
+pub struct SpatialIdIter<I>(I);
 
-impl<I> IdIter<I> {
+impl<I> SpatialIdIter<I> {
     pub(crate) fn new(inner: I) -> Self {
         Self(inner)
     }
@@ -80,25 +80,25 @@ impl<I> IdIter<I> {
     }
 }
 
-impl<I> IdIter<I>
+impl<I> SpatialIdIter<I>
 where
-    I: Iterator<Item: FlexEntry>,
+    I: Iterator<Item: SpatialIdItem>,
 {
     /// 各要素を [`SingleId`] へ展開して返すイテレーターへ切り替える。
-    pub fn single_ids(self) -> impl Iterator<Item = <I::Item as FlexEntry>::Single> {
-        self.0.flat_map(FlexEntry::into_singles)
+    pub fn single_ids(self) -> impl Iterator<Item = <I::Item as SpatialIdItem>::Single> {
+        self.0.flat_map(SpatialIdItem::into_singles)
     }
 }
 
-impl<I> Iterator for IdIter<I>
+impl<I> Iterator for SpatialIdIter<I>
 where
-    I: Iterator<Item: FlexEntry>,
+    I: Iterator<Item: SpatialIdItem>,
 {
-    type Item = <I::Item as FlexEntry>::Range;
+    type Item = <I::Item as SpatialIdItem>::Range;
 
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
-        self.0.next().map(FlexEntry::into_range)
+        self.0.next().map(SpatialIdItem::into_range)
     }
 
     #[inline]
@@ -113,12 +113,12 @@ where
 
     #[inline]
     fn last(self) -> Option<Self::Item> {
-        self.0.last().map(FlexEntry::into_range)
+        self.0.last().map(SpatialIdItem::into_range)
     }
 
     #[inline]
     fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.0.nth(n).map(FlexEntry::into_range)
+        self.0.nth(n).map(SpatialIdItem::into_range)
     }
 
     #[inline]
@@ -130,9 +130,9 @@ where
     }
 }
 
-impl<I> ExactSizeIterator for IdIter<I>
+impl<I> ExactSizeIterator for SpatialIdIter<I>
 where
-    I: ExactSizeIterator<Item: FlexEntry>,
+    I: ExactSizeIterator<Item: SpatialIdItem>,
 {
     #[inline]
     fn len(&self) -> usize {
@@ -140,4 +140,4 @@ where
     }
 }
 
-impl<I> FusedIterator for IdIter<I> where I: FusedIterator<Item: FlexEntry> {}
+impl<I> FusedIterator for SpatialIdIter<I> where I: FusedIterator<Item: SpatialIdItem> {}

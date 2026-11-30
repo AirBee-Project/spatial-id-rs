@@ -1,5 +1,5 @@
 use super::SpatialIdSet;
-use crate::collection::{IdIter, disk::core::Iter};
+use crate::collection::{SpatialIdIter, disk::core::Iter};
 use crate::query::{CancellationToken, QueryIter, QueryStream, ReadSync, Source, SyncSource};
 use crate::{Error, FlexId, RangeId};
 use core::iter::Map;
@@ -7,10 +7,10 @@ use core::iter::Map;
 impl<'a> IntoIterator for &'a SpatialIdSet {
     type Item = Result<RangeId, Error>;
     type IntoIter =
-        IdIter<Map<Iter<'a, ()>, fn(Result<(FlexId, ()), Error>) -> Result<FlexId, Error>>>;
+        SpatialIdIter<Map<Iter<'a, ()>, fn(Result<(FlexId, ()), Error>) -> Result<FlexId, Error>>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        IdIter::new(self.inner.iter().map(|entry| entry.map(|(id, ())| id)))
+        SpatialIdIter::new(self.inner.iter().map(|entry| entry.map(|(id, ())| id)))
     }
 }
 

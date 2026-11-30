@@ -1,5 +1,5 @@
 use super::tree::RemoteTree;
-use crate::collection::{IdIter, format::DiskValue};
+use crate::collection::{SpatialIdIter, format::DiskValue};
 use crate::query::{CancellationToken, QueryStream, ReadAsync, SafeValue, Source};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
@@ -34,18 +34,18 @@ impl<V: DiskValue> SpatialIdMap<V> {
     pub async fn get<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get(target.flex_ids()).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     /// [`get`](Self::get) と異なり切り取りを行わず、`target` と重なった空間IDと値をそのまま返す。
     pub async fn get_overlapping<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get_overlapping([target]).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     pub async fn reconstructed_time_ranges(

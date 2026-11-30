@@ -14,7 +14,7 @@ pub(crate) mod json;
 pub mod mem;
 pub(crate) mod time_reconstruct;
 
-pub use self::iter::{FlexEntry, IdIter};
+pub use self::iter::{SpatialIdItem, SpatialIdIter};
 
 #[cfg(test)]
 #[allow(unused_imports)]
