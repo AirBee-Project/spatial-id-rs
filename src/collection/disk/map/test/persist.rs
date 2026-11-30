@@ -40,12 +40,13 @@ async fn stats_count_io_and_file_size_until_compact() {
     let file = TempFile::new();
     let mut disk = DiskMap::<u32>::open(&file.0).await.unwrap();
     let opened = disk.stats();
+    // commit ごとにルートを書き直すので、前のルートは参照されなくなる
     for x in 0..20 {
         disk.insert(SingleId::new(10, 0, x, 0).unwrap(), x)
             .await
             .unwrap();
+        disk.commit().await.unwrap();
     }
-    disk.commit().await.unwrap();
     let inserted = disk.stats();
     assert!(inserted.page_reads + inserted.cache_hits > opened.page_reads + opened.cache_hits);
     assert!(inserted.page_writes > opened.page_writes);

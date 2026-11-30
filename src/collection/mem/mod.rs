@@ -1,6 +1,6 @@
 //! メモリ上で空間IDを保持・操作するコレクション。
 
-mod core;
+pub(crate) mod core;
 mod map;
 #[cfg(test)]
 pub(crate) mod set;

@@ -1,5 +1,4 @@
 use super::FlexTreeCore;
-use crate::collection::disk::io::PagedFile;
 use crate::collection::format::{DiskValue, Leaves};
 use crate::id::flex_id::ops::OverlapTargets;
 use crate::{Error, FlexId};
@@ -9,8 +8,9 @@ use core::{fmt, iter::FusedIterator, marker::PhantomData};
 ///
 /// [`SpatialIdIter::flex_ids`](crate::collection::SpatialIdIter::flex_ids) で取り出せる。
 pub struct Iter<'a, V> {
-    file: &'a PagedFile,
-    leaves: Leaves,
+    tree: &'a FlexTreeCore<V>,
+    /// 辿っている途中の状態。最初の [`next`](Iterator::next) で作る。
+    leaves: Option<Leaves>,
     /// 辿る領域。[`None`] なら全ての領域を辿る。
     targets: Option<OverlapTargets>,
     value: PhantomData<fn() -> V>,
@@ -19,10 +19,9 @@ pub struct Iter<'a, V> {
 impl<'a, V> Iter<'a, V> {
     /// `targets` のいずれかと重なる領域だけを辿る。[`None`] なら全ての領域を辿る。
     pub(super) fn new(tree: &'a FlexTreeCore<V>, targets: Option<OverlapTargets>) -> Self {
-        let allow = |region: &FlexId| targets.as_ref().is_none_or(|t| t.matches(region));
         Iter {
-            file: &tree.file,
-            leaves: Leaves::new(tree.roots, allow),
+            tree,
+            leaves: None,
             targets,
             value: PhantomData,
         }
@@ -33,16 +32,25 @@ impl<V: DiskValue> Iterator for Iter<'_, V> {
     type Item = Result<(FlexId, V), Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let entry = self
-            .leaves
-            .next_sync(
-                |region| self.targets.as_ref().is_none_or(|t| t.matches(region)),
-                |ids| self.file.read_many_sync(ids),
-            )?
+        let allow = |region: &FlexId| self.targets.as_ref().is_none_or(|t| t.matches(region));
+        let leaves = match &mut self.leaves {
+            Some(leaves) => leaves,
+            slot => match self.tree.read_roots_sync() {
+                Ok(roots) => slot.insert(Leaves::new(roots, allow)),
+                Err(err) => {
+                    // 以降は何も返さないよう、空の状態にしておく
+                    *slot = Some(Leaves::new([None, None], allow));
+                    return Some(Err(err.into()));
+                }
+            },
+        };
+        let file = &self.tree.file;
+        let entry = leaves
+            .next_sync(allow, |ids| file.read_many_sync(ids))?
             .and_then(|(id, value)| Ok((id, V::decode(value.as_bytes())?)))
             .map_err(Error::from);
         if entry.is_err() {
-            self.leaves.stop();
+            leaves.stop();
         }
         Some(entry)
     }

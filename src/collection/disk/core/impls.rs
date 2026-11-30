@@ -5,6 +5,7 @@ use crate::query::{
 };
 use crate::{Error, RangeId};
 use alloc::boxed::Box;
+use futures_util::{StreamExt, stream};
 
 impl<V: DiskValue + SafeValue + 'static> Source for FlexTreeCore<V> {
     type Value = V;
@@ -17,9 +18,13 @@ impl<V: DiskValue + SafeValue + 'static> Source for FlexTreeCore<V> {
         _token: &'a CancellationToken,
     ) -> QueryStream<'a, V> {
         let file = &self.file;
-        Box::pin(Leaves::stream(self.roots, targets, move |ids| async move {
-            file.read_many(&ids).await
-        }))
+        let read = move |ids: Vec<_>| async move { file.read_many(&ids).await };
+        Box::pin(
+            stream::once(self.read_roots()).flat_map(move |roots| match roots {
+                Ok(roots) => Leaves::stream(roots, targets, read).left_stream(),
+                Err(err) => stream::once(async move { Err(err.into()) }).right_stream(),
+            }),
+        )
     }
 }
 
