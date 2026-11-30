@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use hashbrown::HashSet;
 
-use crate::{Coordinate, CoverSingleIds, Error, Polygon, SingleId, Vec3, Vec3Ecef};
+use crate::{CoverSingleIds, Error, Polygon, SingleId};
 
 /// 読み取る LOD。LOD0 は足跡や屋根の輪郭で立体にならないため扱わない。
 #[derive(Debug, Clone, Copy)]
@@ -21,85 +21,13 @@ impl Lod {
     }
 }
 
-/// 面の境界の 1 周。始点と同じ終点は持たない。
-#[derive(Debug, Clone)]
-pub(super) struct Ring(Vec<Coordinate>);
-
-impl Ring {
-    pub(super) fn new(mut points: Vec<Coordinate>) -> Self {
-        if points.len() > 1 && points.first() == points.last() {
-            points.pop();
-        }
-        Self(points)
-    }
-
-    /// 外周に、各穴を最も近い頂点どうしの往復の辺（ブリッジ）でつなぎ、1 つのリングにする。
-    ///
-    /// [`Polygon`] は穴を持てないため。ブリッジの辺は同じ面に 2 回現れるので、
-    /// 立体の閉じ判定では打ち消し合い、穴の縁の辺だけが隣の面と対になる。
-    /// 三角形分割（耳切り）では、ブリッジで重なる頂点は境界上にあるので内側の点とみなされない。
-    pub(super) fn with_holes(self, holes: impl IntoIterator<Item = Ring>) -> Self {
-        if self.0.len() < 3 {
-            return self;
-        }
-        let normal = self.normal();
-        let mut outer = self.0;
-        for mut hole in holes.into_iter().filter(|h| h.0.len() >= 3) {
-            // 穴を外周と逆向きにそろえないと、つないだリングが自己交差する。
-            if hole.normal().dot(&normal) > 0.0 {
-                hole.0.reverse();
-            }
-            let (i, j) = Self::closest_vertices(&outer, &hole.0);
-            let mut merged = Vec::with_capacity(outer.len() + hole.0.len() + 2);
-            merged.extend_from_slice(&outer[..=i]);
-            merged.extend_from_slice(&hole.0[j..]);
-            merged.extend_from_slice(&hole.0[..=j]);
-            merged.extend_from_slice(&outer[i..]);
-            outer = merged;
-        }
-        Self(outer)
-    }
-
-    /// 面として有効な場合だけ [`Polygon`] にする。
-    fn into_polygon(self) -> Option<Polygon> {
-        Polygon::new(self.0).ok()
-    }
-
-    /// ECEF での面の法線（Newell 法）。地球中心からの大きな座標の桁落ちを避けるため、始点を原点にする。
-    fn normal(&self) -> Vec3Ecef {
-        let points: Vec<Vec3Ecef> = self.0.iter().map(|&c| c.into()).collect();
-        let origin = points[0];
-        points
-            .iter()
-            .zip(points.iter().cycle().skip(1))
-            .map(|(&a, &b)| (a - origin).cross(&(b - origin)))
-            .fold(Vec3Ecef::new(0.0, 0.0, 0.0), |sum, n| sum + n)
-    }
-
-    /// 2 つのリングの頂点のうち、ECEF で最も近い組の添字。
-    fn closest_vertices(a: &[Coordinate], b: &[Coordinate]) -> (usize, usize) {
-        let a: Vec<Vec3Ecef> = a.iter().map(|&c| c.into()).collect();
-        let b: Vec<Vec3Ecef> = b.iter().map(|&c| c.into()).collect();
-        let mut best = (0, 0, f64::INFINITY);
-        for (i, &p) in a.iter().enumerate() {
-            for (j, &q) in b.iter().enumerate() {
-                let d = (p - q).norm_squared();
-                if d < best.2 {
-                    best = (i, j, d);
-                }
-            }
-        }
-        (best.0, best.1)
-    }
-}
-
 /// 地物 1 件の、LOD ごとの面。
 #[derive(Debug, Clone, Default)]
-pub(super) struct LodRings([Vec<Ring>; Lod::COUNT]);
+pub(super) struct LodSurfaces([Vec<Polygon>; Lod::COUNT]);
 
-impl LodRings {
-    pub(super) fn push(&mut self, lod: Lod, ring: Ring) {
-        self.0[lod.0].push(ring);
+impl LodSurfaces {
+    pub(super) fn push(&mut self, lod: Lod, polygon: Polygon) {
+        self.0[lod.0].push(polygon);
     }
 
     pub(super) fn clear(&mut self) {
@@ -111,8 +39,7 @@ impl LodRings {
         self.0
             .into_iter()
             .rev()
-            .filter(|rings| !rings.is_empty())
-            .map(|rings| rings.into_iter().filter_map(Ring::into_polygon).collect())
+            .filter(|polygons| !polygons.is_empty())
     }
 }
 

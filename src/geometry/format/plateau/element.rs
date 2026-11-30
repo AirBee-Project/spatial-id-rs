@@ -36,7 +36,7 @@ impl Element {
         })
     }
 
-    /// 閉じタグで呼ぶ。テキストは参照（`&amp;` など）の前後で分かれて届くため、まとめてから空白を除く。
+    /// 閉じタグで呼ぶ。テキストはコメントや CDATA の前後で分かれて届くため、まとめてから空白を除く。
     pub(super) fn close(&mut self) {
         let trimmed = self.text.trim();
         if trimmed.len() != self.text.len() {

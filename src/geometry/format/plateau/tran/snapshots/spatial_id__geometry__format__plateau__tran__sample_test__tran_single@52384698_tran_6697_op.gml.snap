@@ -1,6 +1,7 @@
 ---
 source: src/geometry/format/plateau/tran/sample_test.rs
-expression: ids_snapshot(file.cover_single_ids(TRAN_Z).unwrap())
+assertion_line: 42
+expression: ids_snapshot(file.cover_single_ids(Z).unwrap())
 input_file: sample/plateau/tran/52384698_tran_6697_op.gml
 ---
 24/-1/14859621/6640675,
@@ -4395,6 +4396,7 @@ input_file: sample/plateau/tran/52384698_tran_6697_op.gml
 24/-1/14859842/6640726,
 24/-1/14859842/6640727,
 24/-1/14859842/6640728,
+24/-1/14859842/6640729,
 24/-1/14859842/6640792,
 24/-1/14859842/6640793,
 24/-1/14859842/6640794,

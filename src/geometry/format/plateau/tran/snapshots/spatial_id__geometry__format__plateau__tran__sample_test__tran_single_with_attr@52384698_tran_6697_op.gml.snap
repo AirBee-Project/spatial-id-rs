@@ -1,6 +1,7 @@
 ---
 source: src/geometry/format/plateau/tran/sample_test.rs
-expression: "counts_snapshot(file.transportations.iter().map(|t| &t.attribute),\nfile.cover_single_ids_with_value(TRAN_Z).unwrap(),)"
+assertion_line: 50
+expression: "counts_snapshot(file.transportations.iter().map(|t| &t.attribute),\nfile.cover_single_ids_with_value(Z).unwrap(), typed,)"
 input_file: sample/plateau/tran/52384698_tran_6697_op.gml
 ---
 TranAttribute { gml_id: "tran_01998693-e003-4c54-b01c-11d728380bf1", class: None, function: None, usage: None } - 111 IDs,
@@ -192,7 +193,7 @@ TranAttribute { gml_id: "tran_a339712a-e247-4993-b6d3-a0fa0168f604", class: None
 TranAttribute { gml_id: "tran_a347b674-c106-4089-ae8b-a9555bc33df2", class: None, function: None, usage: None } - 13 IDs,
 TranAttribute { gml_id: "tran_a6710bc8-7d0d-4923-9864-0cdd41852914", class: None, function: None, usage: None } - 104 IDs,
 TranAttribute { gml_id: "tran_a6a4cbbf-7d2d-43fa-bfcf-a57a678f8578", class: None, function: None, usage: None } - 71 IDs,
-TranAttribute { gml_id: "tran_a799c732-5eda-4731-99b7-acaf337e5e3d", class: None, function: None, usage: None } - 479 IDs,
+TranAttribute { gml_id: "tran_a799c732-5eda-4731-99b7-acaf337e5e3d", class: None, function: None, usage: None } - 480 IDs,
 TranAttribute { gml_id: "tran_a81d9c8a-35ef-4d75-8083-ed074da9044f", class: None, function: None, usage: None } - 89 IDs,
 TranAttribute { gml_id: "tran_a8aee587-919d-47a4-ac25-f1c0e7ac9c03", class: None, function: None, usage: None } - 84 IDs,
 TranAttribute { gml_id: "tran_a8d9506f-e3c3-4edc-bd98-5e5e99c3ce5a", class: None, function: None, usage: None } - 51 IDs,

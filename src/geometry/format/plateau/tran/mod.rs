@@ -29,9 +29,8 @@ pub(super) mod test;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::str::FromStr;
-use std::io::BufRead;
 
-use super::geometry::{LodRings, Surfaces};
+use super::geometry::{LodSurfaces, Surfaces};
 use super::parser::Attribute;
 use super::{Element, Feature};
 use crate::{CoverSingleIds, Error, Polygon, SingleId, SpatialIdMap};
@@ -45,22 +44,31 @@ pub struct TranFile {
 }
 
 impl TranFile {
-    /// XML を読み込む。XML として読めない場合だけエラーを返す。
-    ///
-    /// 形状は面を持つ LOD のうち最も高いものを使い、`TrafficArea` などの子地物の面は親の地物に含める。
-    /// 子地物の属性は、親の [`TranAttribute::element`] の子要素として残る。
-    pub fn from_reader<R: BufRead>(reader: R) -> Result<Self, Error> {
-        Ok(Self {
-            transportations: Transportation::read_all(reader)?,
-        })
+    /// XML を読み込む。全体を文字列に読んでから [`str::parse`] と同じように読む。
+    #[cfg(feature = "std")]
+    pub fn from_reader(mut reader: impl std::io::Read) -> Result<Self, Error> {
+        use alloc::string::ToString;
+        let mut xml = alloc::string::String::new();
+        reader
+            .read_to_string(&mut xml)
+            .map_err(|err| crate::GeometryError::InvalidXml {
+                message: err.to_string(),
+            })?;
+        xml.parse()
     }
 }
 
 impl FromStr for TranFile {
     type Err = Error;
 
+    /// XML を読み込む。XML として読めない場合だけエラーを返す。
+    ///
+    /// 形状は面を持つ LOD のうち最も高いものを使い、`TrafficArea` などの子地物の面は親の地物に含める。
+    /// 子地物の属性は、親の [`TranAttribute::element`] の子要素として残る。
     fn from_str(xml: &str) -> Result<Self, Error> {
-        Self::from_reader(xml.as_bytes())
+        Ok(Self {
+            transportations: Transportation::read_all(xml)?,
+        })
     }
 }
 
@@ -180,7 +188,7 @@ impl Feature for Transportation {
     type Id = SingleId;
 
     /// 面を持つ LOD のうち、最も高いものを使う。
-    fn new(attribute: TranAttribute, lods: LodRings) -> Self {
+    fn new(attribute: TranAttribute, lods: LodSurfaces) -> Self {
         Self {
             attribute,
             surfaces: lods.highest_first().next().unwrap_or_default(),

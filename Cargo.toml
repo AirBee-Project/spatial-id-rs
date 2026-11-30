@@ -53,7 +53,7 @@ serde_json = { version = "1", default-features = false, features = ["alloc"], op
 rand = { version = "0.10.2", optional = true }
 rayon = { version = "1.10", optional = true }
 geojson = { version = "1.0.0", default-features = false, optional = true }
-quick-xml = { version = "0.42", optional = true }
+xmlparser = { version = "0.13", default-features = false, optional = true }
 compio = { version = "0.19.2", features = ["fs"], optional = true }
 flume = { version = "0.12", default-features = false, features = ["async"], optional = true }
 crc32c = { version = "0.6", optional = true }
@@ -86,7 +86,7 @@ disk = [
 ]
 http = ["std", "unstable", "dep:zerocopy", "dep:crc32c", "dep:reqwest"]
 geojson = ["std", "unstable", "dep:geojson"]
-plateau = ["std", "unstable", "dep:quick-xml"]
+plateau = ["unstable", "dep:xmlparser"]
 
 [dev-dependencies]
 rand = "0.10.1"

@@ -9,11 +9,10 @@ mod test;
 pub mod tran;
 
 use alloc::vec::Vec;
-use std::io::BufRead;
 
 use crate::{Error, SingleId, SpatialId, SpatialIdMap};
 pub use element::Element;
-use geometry::LodRings;
+use geometry::LodSurfaces;
 use parser::{Attribute, Parser};
 
 /// 属性と形状を持つ地物。XML の読み込みと、ファイル全体の被覆を共通にする。
@@ -23,7 +22,7 @@ trait Feature: Sized + Send + Sync {
     /// [`SpatialIdMap`] の構築に使う ID。範囲で求められる形状は範囲のまま渡し、展開を避ける。
     type Id: SpatialId + Send;
 
-    fn new(attribute: Self::Attribute, lods: LodRings) -> Self;
+    fn new(attribute: Self::Attribute, lods: LodSurfaces) -> Self;
 
     fn attribute(&self) -> &Self::Attribute;
 
@@ -32,8 +31,8 @@ trait Feature: Sized + Send + Sync {
     fn map_ids(&self, z: u8) -> Result<impl Iterator<Item = Self::Id>, Error>;
 
     /// XML の地物をすべて読む。形状の検証が重いので、rayon があれば並列に変換する。
-    fn read_all<R: BufRead>(reader: R) -> Result<Vec<Self>, Error> {
-        let parsed = Parser::<R, Self::Attribute>::new(reader).collect::<Result<Vec<_>, _>>()?;
+    fn read_all(xml: &str) -> Result<Vec<Self>, Error> {
+        let parsed = Parser::<Self::Attribute>::new(xml).collect::<Result<Vec<_>, _>>()?;
         let new = |(attribute, lods)| Self::new(attribute, lods);
         #[cfg(feature = "rayon")]
         {
