@@ -1,4 +1,4 @@
-use crate::collection::IdIter;
+use crate::collection::SpatialIdIter;
 use crate::collection::disk::{IoStats, core::FlexTreeCore, core::Iter};
 use crate::collection::format::{DiskValue, EncodedValue};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
@@ -43,27 +43,27 @@ impl<V: DiskValue> SpatialIdMap<V> {
     pub async fn remove<T: SpatialId>(
         &mut self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let removed = self.inner.remove(target.flex_ids()).await?;
-        Ok(IdIter::new(removed.into_iter()))
+        Ok(SpatialIdIter::new(removed.into_iter()))
     }
 
     /// 指定した空間と重なる領域を、指定した空間との共通部分に切り取って値とともに返す。
     pub async fn get<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get(target.flex_ids()).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     /// [`get`](Self::get) と異なり切り取りを行わず、`target` と重なった空間IDと値をそのまま返す。
     pub async fn get_overlapping<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get_overlapping([target]).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     pub async fn reconstructed_time_ranges(
@@ -106,8 +106,8 @@ impl<V: DiskValue> SpatialIdMap<V> {
     }
 
     /// マップに保持されているすべての空間と値のペアを、ページ単位で同期的に読み出しながら返す。
-    pub fn iter(&self) -> IdIter<Iter<'_, V>> {
-        IdIter::new(self.inner.iter())
+    pub fn iter(&self) -> SpatialIdIter<Iter<'_, V>> {
+        SpatialIdIter::new(self.inner.iter())
     }
 
     /// 保持している [`FlexId`] の総数を返す。

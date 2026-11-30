@@ -7,7 +7,7 @@ use core::{fmt, iter::FusedIterator, marker::PhantomData};
 
 /// 値を持つ領域と値の組 `(FlexId, V)` を、ページ単位で同期的に読み出しながら返すイテレーター。
 ///
-/// [`IdIter::flex_ids`](crate::collection::IdIter::flex_ids) で取り出せる。
+/// [`SpatialIdIter::flex_ids`](crate::collection::SpatialIdIter::flex_ids) で取り出せる。
 pub struct Iter<'a, V> {
     file: &'a PagedFile,
     leaves: Leaves,

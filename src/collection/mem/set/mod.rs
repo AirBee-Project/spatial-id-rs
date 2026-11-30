@@ -1,5 +1,5 @@
 use super::core::{FlexTreeCore, IntoIter};
-use crate::collection::IdIter;
+use crate::collection::SpatialIdIter;
 use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::{FusedIterator, Map};
 pub(crate) mod convert;
@@ -70,8 +70,8 @@ impl SpatialIdSet {
     pub fn get<'a, S: SpatialId + 'a>(
         &'a self,
         target: S,
-    ) -> IdIter<impl Iterator<Item = FlexId> + 'a> {
-        IdIter::new(
+    ) -> SpatialIdIter<impl Iterator<Item = FlexId> + 'a> {
+        SpatialIdIter::new(
             self.inner
                 .get(target.flex_ids())
                 .map(|(flex_id, _)| flex_id),
@@ -84,8 +84,8 @@ impl SpatialIdSet {
     pub fn remove<S: SpatialId>(
         &mut self,
         target: S,
-    ) -> IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>> {
-        IdIter::new(
+    ) -> SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>> {
+        SpatialIdIter::new(
             self.inner
                 .remove(target.flex_ids())
                 .into_iter()
@@ -98,8 +98,8 @@ impl SpatialIdSet {
     pub fn get_overlapping<S: SpatialId>(
         &self,
         target: S,
-    ) -> IdIter<impl Iterator<Item = FlexId> + '_> {
-        IdIter::new(
+    ) -> SpatialIdIter<impl Iterator<Item = FlexId> + '_> {
+        SpatialIdIter::new(
             self.inner
                 .get_overlapping([target])
                 .map(|(flex_id, _)| flex_id),
@@ -113,8 +113,8 @@ impl SpatialIdSet {
     pub fn remove_overlapping<S: SpatialId>(
         &mut self,
         target: S,
-    ) -> IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>> {
-        IdIter::new(
+    ) -> SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>> {
+        SpatialIdIter::new(
             self.inner
                 .remove_overlapping(target.flex_ids())
                 .into_iter()
@@ -126,8 +126,8 @@ impl SpatialIdSet {
     pub fn spatial_face_neighbors<S: SpatialId>(
         &self,
         target: S,
-    ) -> IdIter<impl Iterator<Item = FlexId> + '_> {
-        IdIter::new(
+    ) -> SpatialIdIter<impl Iterator<Item = FlexId> + '_> {
+        SpatialIdIter::new(
             self.inner
                 .spatial_face_neighbors(target)
                 .map(|(flex_id, _)| flex_id),
@@ -216,16 +216,16 @@ impl SpatialIdSet {
     /// 集合が保持するすべての空間IDを返す。
     pub fn iter(
         &self,
-    ) -> IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + Clone + '_> {
-        IdIter::new(self.inner.iter().map(|(flex_id, _)| flex_id))
+    ) -> SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + Clone + '_> {
+        SpatialIdIter::new(self.inner.iter().map(|(flex_id, _)| flex_id))
     }
 }
 
 impl IntoIterator for SpatialIdSet {
     type Item = RangeId;
-    type IntoIter = IdIter<Map<IntoIter<()>, fn((FlexId, ())) -> FlexId>>;
+    type IntoIter = SpatialIdIter<Map<IntoIter<()>, fn((FlexId, ())) -> FlexId>>;
 
     fn into_iter(self) -> Self::IntoIter {
-        IdIter::new(self.inner.into_iter().map(|(flex_id, ())| flex_id))
+        SpatialIdIter::new(self.inner.into_iter().map(|(flex_id, ())| flex_id))
     }
 }
