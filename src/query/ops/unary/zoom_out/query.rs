@@ -1,10 +1,10 @@
 use super::ZoomOut;
 use crate::ZoomLevel;
-use crate::query::SafeValue;
 use crate::query::merge_policy::MergePolicy;
 use crate::query::{Node, Query};
+use crate::query::{ReadMode, SafeValue};
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// 指定されたズームレベルまで情報を落とし、複数の子 FlexId を [`MergePolicy::resolve_many`] で一括マージする単項演算子。
     ///
     /// ズームレベル 21 の値（左）を、ズームレベル 19 の平均（[`Average`](crate::query::merge_policy::Average)）にまとめた例（右）。色は値の大きさを表し、赤ほど大きく、青ほど小さい。
@@ -20,7 +20,7 @@ impl<V: SafeValue + 'static> Query<V> {
                 let op = ZoomOut::<V, P>::new(v);
                 self.wrap_unary(op)
             }
-            Err(e) => Query(Node::Error(e)),
+            Err(e) => Query::new(Node::Error(e)),
         }
     }
 }

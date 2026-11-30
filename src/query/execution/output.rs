@@ -1,11 +1,11 @@
-use crate::query::Query;
-use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
 use crate::query::query_iter::QueryIter;
+use crate::query::{Node, ReadMode, ReadSync, SafeValue};
 use crate::{Error, FlexId, RangeId, SingleId, SpatialIdMap, SpatialIdSet};
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 
-/// [`Query::get`] などの結果を順に返すイテレーター。
+/// [`Query::get`](crate::query::Query::get) などの結果を順に返すイテレーター。
 ///
 /// 検証や評価の開始に失敗すると、最初の要素として [`Err`] を返して終わる。
 /// 読み出しや演算に失敗すると、その位置で [`Err`] を返す。
@@ -13,10 +13,12 @@ use alloc::vec::Vec;
 /// 要素は [`RangeId`] で返す。木が保持する [`FlexId`] のまま受け取るには [`QueryOutput::flex_ids`]、
 /// 各要素を [`SingleId`] へ展開するには [`QueryOutput::single_ids`] を使う。
 ///
-/// 返す要素は互いに素である。全体を評価したときと [`Query::get_overlapping`] の結果は FlexId の Z-order 列になるが、
-/// [`Query::get`] で `targets` に切り取った結果は、`targets` の形によって順序が前後することがある。
-pub struct QueryOutput<'a, V: SafeValue + 'static> {
-    query: &'a Query<V>,
+/// 返す要素は互いに素である。全体を評価したときと [`Query::get_overlapping`](crate::query::Query::get_overlapping) の結果は FlexId の Z-order 列になるが、
+/// [`Query::get`](crate::query::Query::get) で `targets` に切り取った結果は、`targets` の形によって順序が前後することがある。
+///
+/// `M` が [`ReadAsync`](crate::query::ReadAsync) のときは、[`next_async`](Self::next_async) でしか読めない。
+pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
+    query: &'a Node<V>,
     targets: Vec<RangeId>,
     // 全体を評価するときは、範囲との交差も切り取りも要らない
     whole: bool,
@@ -28,11 +30,12 @@ pub struct QueryOutput<'a, V: SafeValue + 'static> {
     token: CancellationToken,
     stream: Option<QueryIter<'a, V>>,
     finished: bool,
+    mode: PhantomData<fn() -> M>,
 }
 
-impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
+impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
     pub(super) fn new(
-        query: &'a Query<V>,
+        query: &'a Node<V>,
         targets: Vec<RangeId>,
         token: &CancellationToken,
         clip: bool,
@@ -47,9 +50,12 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
             token: token.clone(),
             stream: None,
             finished: false,
+            mode: PhantomData,
         }
     }
+}
 
+impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
     /// 結果を [`SpatialIdMap`] にして返す。
     pub fn into_map(self) -> Result<SpatialIdMap<V>, Error> {
         self.flex_ids().collect()
@@ -87,26 +93,19 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
         })
     }
 
+    fn next_flex(&mut self) -> Option<Result<(FlexId, V), Error>> {
+        if self.stream.is_none() && !self.finished {
+            let stream = self.start();
+            if let Err(e) = self.begin(stream) {
+                return Some(Err(e));
+            }
+        }
+        self.pull()
+    }
+
     fn start(&mut self) -> Result<QueryIter<'a, V>, Error> {
         self.prepare()?;
         self.query.stream_within(self.targets.clone(), &self.token)
-    }
-
-    /// [`start`](Self::start) と同じく評価を始めるが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
-    async fn start_async(&mut self) -> Result<QueryIter<'a, V>, Error> {
-        self.prepare()?;
-        self.query
-            .stream_within_async(self.targets.clone(), self.token.clone())
-            .await
-    }
-
-    /// 評価を始める前に、Query を検証し、切り取りに使う範囲を用意する。
-    fn prepare(&mut self) -> Result<(), Error> {
-        self.query.validate()?;
-        if self.clip && !self.whole {
-            self.clipper = Some(self.targets.iter().copied().collect());
-        }
-        Ok(())
     }
 }
 
@@ -121,11 +120,11 @@ impl<V: SafeValue + 'static> Iterator for QueryOutput<'_, V> {
     }
 }
 
-impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
+impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
     /// [`Iterator::next`] と同じ要素を返すが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
     ///
     /// 最初の呼び出しで、全ての入力源から評価に要る範囲を非同期に読む。そのあとの演算と、2 件目からの要素は同期で返す。
-    /// ネットワーク越しに読む入力源のように、[`Source::read`](crate::query::Source::read) では読めない入力源を評価するときに使う。
+    /// [`ReadAsync`](crate::query::ReadAsync) の入力源を含み、同期では評価できない [`Query`](crate::query::Query) も評価できる。
     ///
     /// ```
     /// # use spatial_id::collection::mem::SpatialIdMap;
@@ -165,14 +164,21 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
         self.pull()
     }
 
-    fn next_flex(&mut self) -> Option<Result<(FlexId, V), Error>> {
-        if self.stream.is_none() && !self.finished {
-            let stream = self.start();
-            if let Err(e) = self.begin(stream) {
-                return Some(Err(e));
-            }
+    /// [`start`](Self::start) と同じく評価を始めるが、入力源を [`Source::read_async`](crate::query::Source::read_async) で読む。
+    async fn start_async(&mut self) -> Result<QueryIter<'a, V>, Error> {
+        self.prepare()?;
+        self.query
+            .stream_within_async(self.targets.clone(), self.token.clone())
+            .await
+    }
+
+    /// 評価を始める前に、Query を検証し、切り取りに使う範囲を用意する。
+    fn prepare(&mut self) -> Result<(), Error> {
+        self.query.validate()?;
+        if self.clip && !self.whole {
+            self.clipper = Some(self.targets.iter().copied().collect());
         }
-        self.pull()
+        Ok(())
     }
 
     /// 評価を始めた結果 `stream` を受け取る。失敗したら、以降は何も返さないようにしてそのエラーを返す。

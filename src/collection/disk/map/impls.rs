@@ -1,6 +1,8 @@
 use super::SpatialIdMap;
 use crate::collection::{IdIter, disk::core::Iter, format::DiskValue};
-use crate::query::{CancellationToken, QueryIter, QueryStream, SafeValue, Source};
+use crate::query::{
+    CancellationToken, QueryIter, QueryStream, ReadSync, SafeValue, Source, SyncSource,
+};
 use crate::{Error, RangeId};
 
 impl<'a, V: DiskValue> IntoIterator for &'a SpatialIdMap<V> {
@@ -14,14 +16,7 @@ impl<'a, V: DiskValue> IntoIterator for &'a SpatialIdMap<V> {
 
 impl<V: DiskValue + SafeValue + 'static> Source for SpatialIdMap<V> {
     type Value = V;
-
-    fn read<'a>(
-        &'a self,
-        targets: &[RangeId],
-        token: &CancellationToken,
-    ) -> Result<QueryIter<'a, V>, Error> {
-        self.inner.read(targets, token)
-    }
+    type Mode = ReadSync;
 
     fn read_async<'a>(
         &'a self,
@@ -29,5 +24,15 @@ impl<V: DiskValue + SafeValue + 'static> Source for SpatialIdMap<V> {
         token: &'a CancellationToken,
     ) -> QueryStream<'a, V> {
         self.inner.read_async(targets, token)
+    }
+}
+
+impl<V: DiskValue + SafeValue + 'static> SyncSource for SpatialIdMap<V> {
+    fn read<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, V>, Error> {
+        self.inner.read(targets, token)
     }
 }

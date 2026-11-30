@@ -1,6 +1,6 @@
 use super::SpatialIdSet;
 use crate::collection::{IdIter, disk::core::Iter};
-use crate::query::{CancellationToken, QueryIter, QueryStream, Source};
+use crate::query::{CancellationToken, QueryIter, QueryStream, ReadSync, Source, SyncSource};
 use crate::{Error, FlexId, RangeId};
 use core::iter::Map;
 
@@ -16,14 +16,7 @@ impl<'a> IntoIterator for &'a SpatialIdSet {
 
 impl Source for SpatialIdSet {
     type Value = ();
-
-    fn read<'a>(
-        &'a self,
-        targets: &[RangeId],
-        token: &CancellationToken,
-    ) -> Result<QueryIter<'a, ()>, Error> {
-        self.inner.read(targets, token)
-    }
+    type Mode = ReadSync;
 
     fn read_async<'a>(
         &'a self,
@@ -31,5 +24,15 @@ impl Source for SpatialIdSet {
         token: &'a CancellationToken,
     ) -> QueryStream<'a, ()> {
         self.inner.read_async(targets, token)
+    }
+}
+
+impl SyncSource for SpatialIdSet {
+    fn read<'a>(
+        &'a self,
+        targets: &[RangeId],
+        token: &CancellationToken,
+    ) -> Result<QueryIter<'a, ()>, Error> {
+        self.inner.read(targets, token)
     }
 }

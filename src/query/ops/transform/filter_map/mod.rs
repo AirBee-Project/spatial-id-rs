@@ -6,20 +6,20 @@ mod test;
 use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
 use crate::query::query_iter::{QueryIter, QueryStream};
-use crate::query::{Query, traits::Source};
+use crate::query::{DynSource, Node};
 use crate::{Error, FlexId, RangeId};
 use alloc::boxed::Box;
 use futures_util::{TryFutureExt, TryStreamExt, stream};
 
 /// `inner` の各 `(FlexId, V)` を `f` で写し、`None` を返した要素を取り除く。
 pub(crate) struct FilterMap<V: SafeValue + 'static, U, F> {
-    inner: Query<V>,
+    inner: Node<V>,
     f: F,
     _marker: core::marker::PhantomData<fn() -> U>,
 }
 
 impl<V: SafeValue + 'static, U, F> FilterMap<V, U, F> {
-    pub(crate) fn new(inner: Query<V>, f: F) -> Self {
+    pub(crate) fn new(inner: Node<V>, f: F) -> Self {
         Self {
             inner,
             f,
@@ -28,14 +28,12 @@ impl<V: SafeValue + 'static, U, F> FilterMap<V, U, F> {
     }
 }
 
-impl<V, U, F> Source for FilterMap<V, U, F>
+impl<V, U, F> DynSource<U> for FilterMap<V, U, F>
 where
     V: SafeValue + 'static,
     U: SafeValue + 'static,
     F: Fn(FlexId, V) -> Option<U> + Send + Sync + 'static,
 {
-    type Value = U;
-
     fn read<'a>(
         &'a self,
         targets: &[RangeId],
@@ -60,13 +58,13 @@ where
 
 /// `inner` の各 `(FlexId, V)` を `f` で写し、`Ok(None)` を返した要素を取り除き、[`Err`] で打ち切る。
 pub(crate) struct TryFilterMap<V: SafeValue + 'static, U, F> {
-    inner: Query<V>,
+    inner: Node<V>,
     f: F,
     _marker: core::marker::PhantomData<fn() -> U>,
 }
 
 impl<V: SafeValue + 'static, U, F> TryFilterMap<V, U, F> {
-    pub(crate) fn new(inner: Query<V>, f: F) -> Self {
+    pub(crate) fn new(inner: Node<V>, f: F) -> Self {
         Self {
             inner,
             f,
@@ -75,14 +73,12 @@ impl<V: SafeValue + 'static, U, F> TryFilterMap<V, U, F> {
     }
 }
 
-impl<V, U, F> Source for TryFilterMap<V, U, F>
+impl<V, U, F> DynSource<U> for TryFilterMap<V, U, F>
 where
     V: SafeValue + 'static,
     U: SafeValue + 'static,
     F: Fn(FlexId, V) -> Result<Option<U>, Error> + Send + Sync + 'static,
 {
-    type Value = U;
-
     fn read<'a>(
         &'a self,
         targets: &[RangeId],

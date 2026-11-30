@@ -1,9 +1,8 @@
 use super::Query;
 use super::query_iter::{BoxFuture, QueryIter};
 use super::traits::UnaryOperator;
-use crate::query::Node;
-use crate::query::SafeValue;
 use crate::query::cancellation::CancellationToken;
+use crate::query::{Node, ReadMode, ReadSync, SafeValue};
 use crate::{Error, QueryError, RangeId};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -18,10 +17,16 @@ pub use output::QueryOutput;
 pub use targets::IntoTargets;
 
 // Queryの検証
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// 実行までに全てのQueryのパラメーターが正常値の範囲内か検証する。
     pub fn validate(&self) -> Result<(), Error> {
-        match &self.0 {
+        self.0.validate()
+    }
+}
+
+impl<V: SafeValue + 'static> Node<V> {
+    fn validate(&self) -> Result<(), Error> {
+        match self {
             Node::Source(_) => Ok(()),
             Node::Unary(ops, input) => {
                 input.validate()?;
@@ -41,7 +46,7 @@ impl<V: SafeValue + 'static> Query<V> {
 }
 
 // Queryの評価
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// Query を評価し、`targets` の中にある部分を返す。
     ///
     /// 戻り値の [`QueryOutput`] は `Result<(RangeId, V), Error>` を返すイテレーターで、
@@ -225,10 +230,90 @@ impl<V: SafeValue + 'static> Query<V> {
     /// 全体を評価して [`SpatialIdMap`](crate::SpatialIdMap) や [`SpatialIdSet`](crate::SpatialIdSet) で受け取るだけなら、[`Query::into_map`] と [`Query::into_set`] で `get(..)` を省ける。
     ///
     /// 評価を途中で打ち切りたいときは [`get_cancellable`](Self::get_cancellable) を使う。
-    pub fn get(&self, targets: impl IntoTargets) -> QueryOutput<'_, V> {
+    pub fn get(&self, targets: impl IntoTargets) -> QueryOutput<'_, V, M> {
         self.get_cancellable(targets, &CancellationToken::never())
     }
 
+    /// [`get`](Self::get) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
+    ///
+    /// ```
+    /// # use spatial_id::Error;
+    /// # use spatial_id::query::QueryError;
+    /// # use spatial_id::collection::mem::SpatialIdMap;
+    /// # use spatial_id::query::{CancellationToken, Source};
+    /// # let table = SpatialIdMap::<u32>::new();
+    /// let token = CancellationToken::new();
+    /// token.cancel(); // 別のスレッドなどから呼ぶ
+    ///
+    /// let result = table
+    ///     .query()
+    ///     .filter_values(|v| (10..20).contains(v))
+    ///     .get_cancellable(.., &token)
+    ///     .into_map();
+    /// assert_eq!(result, Err(Error::Query(QueryError::Cancelled)));
+    /// ```
+    pub fn get_cancellable(
+        &self,
+        targets: impl IntoTargets,
+        token: &CancellationToken,
+    ) -> QueryOutput<'_, V, M> {
+        self.evaluate(targets, token, true)
+    }
+
+    /// [`get`](Self::get) と同じく評価するが、返す要素を `targets` で切り取らない。
+    ///
+    /// `targets` と交差する要素をそのまま返すので、`targets` からはみ出した、より大きな [`FlexId`](crate::FlexId) が返ることがある。
+    ///
+    /// ```
+    /// # use spatial_id::collection::mem::SpatialIdMap;
+    /// # use spatial_id::query::Source;
+    /// # use spatial_id::SingleId;
+    /// # let table = SpatialIdMap::<u32>::new();
+    /// let result = table
+    ///     .query()
+    ///     .filter_values(|v| (10..20).contains(v))
+    ///     .get_overlapping(SingleId::new(20, 0, 100, 0)?)
+    ///     .into_map()?;
+    /// # Ok::<(), spatial_id::Error>(())
+    /// ```
+    pub fn get_overlapping(&self, targets: impl IntoTargets) -> QueryOutput<'_, V, M> {
+        self.evaluate(targets, &CancellationToken::never(), false)
+    }
+
+    /// [`get_overlapping`](Self::get_overlapping) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
+    ///
+    /// ```
+    /// # use spatial_id::collection::mem::SpatialIdMap;
+    /// # use spatial_id::query::{CancellationToken, Source};
+    /// # use spatial_id::SingleId;
+    /// # let table = SpatialIdMap::<u32>::new();
+    /// let token = CancellationToken::new();
+    /// let result = table
+    ///     .query()
+    ///     .filter_values(|v| (10..20).contains(v))
+    ///     .get_overlapping_cancellable(SingleId::new(20, 0, 100, 0)?, &token)
+    ///     .into_map()?;
+    /// # Ok::<(), spatial_id::Error>(())
+    /// ```
+    pub fn get_overlapping_cancellable(
+        &self,
+        targets: impl IntoTargets,
+        token: &CancellationToken,
+    ) -> QueryOutput<'_, V, M> {
+        self.evaluate(targets, token, false)
+    }
+
+    fn evaluate(
+        &self,
+        targets: impl IntoTargets,
+        token: &CancellationToken,
+        clip: bool,
+    ) -> QueryOutput<'_, V, M> {
+        QueryOutput::new(&self.0, targets.into_targets(), token, clip)
+    }
+}
+
+impl<V: SafeValue + 'static> Query<V, ReadSync> {
     /// Query を全体で評価し、結果を [`SpatialIdMap`](crate::SpatialIdMap) にして返す。
     ///
     /// `self.get(..).into_map()` と同じ。範囲を指定するときや、結果を順に読むときは [`get`](Self::get) を使う。
@@ -258,87 +343,9 @@ impl<V: SafeValue + 'static> Query<V> {
     pub fn into_set(self) -> Result<crate::SpatialIdSet, Error> {
         self.get(..).into_set()
     }
-
-    /// [`get`](Self::get) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
-    ///
-    /// ```
-    /// # use spatial_id::Error;
-    /// # use spatial_id::query::QueryError;
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::{CancellationToken, Source};
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let token = CancellationToken::new();
-    /// token.cancel(); // 別のスレッドなどから呼ぶ
-    ///
-    /// let result = table
-    ///     .query()
-    ///     .filter_values(|v| (10..20).contains(v))
-    ///     .get_cancellable(.., &token)
-    ///     .into_map();
-    /// assert_eq!(result, Err(Error::Query(QueryError::Cancelled)));
-    /// ```
-    pub fn get_cancellable(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-    ) -> QueryOutput<'_, V> {
-        self.evaluate(targets, token, true)
-    }
-
-    /// [`get`](Self::get) と同じく評価するが、返す要素を `targets` で切り取らない。
-    ///
-    /// `targets` と交差する要素をそのまま返すので、`targets` からはみ出した、より大きな [`FlexId`](crate::FlexId) が返ることがある。
-    ///
-    /// ```
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::Source;
-    /// # use spatial_id::SingleId;
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let result = table
-    ///     .query()
-    ///     .filter_values(|v| (10..20).contains(v))
-    ///     .get_overlapping(SingleId::new(20, 0, 100, 0)?)
-    ///     .into_map()?;
-    /// # Ok::<(), spatial_id::Error>(())
-    /// ```
-    pub fn get_overlapping(&self, targets: impl IntoTargets) -> QueryOutput<'_, V> {
-        self.evaluate(targets, &CancellationToken::never(), false)
-    }
-
-    /// [`get_overlapping`](Self::get_overlapping) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
-    ///
-    /// ```
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::{CancellationToken, Source};
-    /// # use spatial_id::SingleId;
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let token = CancellationToken::new();
-    /// let result = table
-    ///     .query()
-    ///     .filter_values(|v| (10..20).contains(v))
-    ///     .get_overlapping_cancellable(SingleId::new(20, 0, 100, 0)?, &token)
-    ///     .into_map()?;
-    /// # Ok::<(), spatial_id::Error>(())
-    /// ```
-    pub fn get_overlapping_cancellable(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-    ) -> QueryOutput<'_, V> {
-        self.evaluate(targets, token, false)
-    }
-
-    fn evaluate(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-        clip: bool,
-    ) -> QueryOutput<'_, V> {
-        QueryOutput::new(self, targets.into_targets(), token, clip)
-    }
 }
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static> Node<V> {
     /// 検証を行わずに、出力領域 `bounds` を得るのに必要な部分だけを評価した列を返す。
     ///
     /// `token` がキャンセルされると、AST を辿る途中か列を読む途中で [`QueryError::Cancelled`] を返す。
@@ -354,7 +361,7 @@ impl<V: SafeValue + 'static> Query<V> {
             return Ok(QueryIter::new(core::iter::empty()));
         }
 
-        match &self.0 {
+        match self {
             Node::Source(s) => {
                 let stream = s.read(&bounds, token)?;
                 if token.is_never() {
@@ -405,7 +412,7 @@ impl<V: SafeValue + 'static> Query<V> {
                 return Ok(QueryIter::new(core::iter::empty()));
             }
 
-            match &self.0 {
+            match self {
                 Node::Source(s) => {
                     let mut stream = s.read_async(&bounds, &token);
                     if !token.is_never() {
