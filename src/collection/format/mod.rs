@@ -1,4 +1,4 @@
-//! disk 形式のファイルの中身。
+//! disk 形式のファイルの中身。disk は読み書きし、http は読むだけ。
 mod leaves;
 mod meta_page;
 mod node;

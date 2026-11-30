@@ -2,8 +2,12 @@
 
 #[cfg(feature = "disk")]
 pub mod disk;
-#[cfg(feature = "disk")]
+// 書き込み側は disk だけが使うので、http だけのときは使われない
+#[cfg(any(feature = "disk", feature = "http"))]
+#[cfg_attr(not(feature = "disk"), allow(dead_code))]
 mod format;
+#[cfg(feature = "http")]
+pub mod http;
 mod iter;
 #[cfg(feature = "unstable")]
 pub(crate) mod json;

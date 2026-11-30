@@ -16,13 +16,13 @@ pub enum Error {
     /// クエリまわりのエラー。
     Query(QueryError),
 
-    /// ディスクI/Oまわりのエラー。
-    #[cfg(feature = "disk")]
+    /// disk・http のファイルの読み書きまわりのエラー。
+    #[cfg(any(feature = "disk", feature = "http"))]
     Storage(StorageError),
 }
 
-/// ディスク関連で発生するエラー。
-#[cfg(feature = "disk")]
+/// disk・http のファイルの読み書きで発生するエラー。
+#[cfg(any(feature = "disk", feature = "http"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StorageError {
@@ -41,6 +41,15 @@ pub enum StorageError {
     Locked,
     /// 値のバイト列が、[`SpatialIdMap::MAX_VALUE_LEN`](crate::collection::disk::SpatialIdMap::MAX_VALUE_LEN) を超えている。
     ValueTooLarge,
+    /// HTTP のリクエストが失敗した。`status` は応答のステータスコードで、応答を受け取れなかったときは [`None`]。
+    #[cfg(feature = "http")]
+    Http {
+        status: Option<u16>,
+        message: String,
+    },
+    /// 開いたあとにファイルが置き換えられた。開き直すと新しい中身を読める。
+    #[cfg(feature = "http")]
+    Modified,
 }
 
 /// クエリ関連で発生するエラー。
@@ -168,7 +177,7 @@ impl From<QueryError> for Error {
     }
 }
 
-#[cfg(feature = "disk")]
+#[cfg(any(feature = "disk", feature = "http"))]
 impl From<StorageError> for Error {
     fn from(value: StorageError) -> Self {
         Self::Storage(value)
@@ -180,6 +189,16 @@ impl From<std::io::Error> for StorageError {
     fn from(err: std::io::Error) -> Self {
         Self::Io {
             kind: err.kind(),
+            message: alloc::format!("{err}"),
+        }
+    }
+}
+
+#[cfg(feature = "http")]
+impl From<reqwest::Error> for StorageError {
+    fn from(err: reqwest::Error) -> Self {
+        Self::Http {
+            status: err.status().map(|status| status.as_u16()),
             message: alloc::format!("{err}"),
         }
     }
@@ -201,7 +220,7 @@ impl fmt::Display for Error {
             Error::SpatialId(inner) => inner.fmt(f),
             Error::Geometry(inner) => inner.fmt(f),
             Error::Query(inner) => inner.fmt(f),
-            #[cfg(feature = "disk")]
+            #[cfg(any(feature = "disk", feature = "http"))]
             Error::Storage(inner) => inner.fmt(f),
         }
     }
@@ -377,7 +396,7 @@ impl fmt::Display for SpatialIdError {
     }
 }
 
-#[cfg(feature = "disk")]
+#[cfg(any(feature = "disk", feature = "http"))]
 impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -387,6 +406,10 @@ impl fmt::Display for StorageError {
             StorageError::Incompatible => write!(f, "incompatible file version or value type"),
             StorageError::Locked => write!(f, "file is locked by another handle"),
             StorageError::ValueTooLarge => write!(f, "value is too large"),
+            #[cfg(feature = "http")]
+            StorageError::Http { message, .. } => write!(f, "HTTP error: {message}"),
+            #[cfg(feature = "http")]
+            StorageError::Modified => write!(f, "file was modified after it was opened"),
         }
     }
 }
@@ -399,5 +422,5 @@ impl error::Error for SpatialIdError {}
 
 impl error::Error for QueryError {}
 
-#[cfg(feature = "disk")]
+#[cfg(any(feature = "disk", feature = "http"))]
 impl error::Error for StorageError {}

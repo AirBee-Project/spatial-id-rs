@@ -191,6 +191,7 @@ impl Leaves {
     }
 
     /// [`next`](Self::next) と同じだが、ページを同期的に読む。
+    #[cfg(feature = "disk")]
     pub(crate) fn next_sync(
         &mut self,
         allow: impl Fn(&FlexId) -> bool,

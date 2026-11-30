@@ -475,7 +475,7 @@ impl FlexId {
     }
 
     /// `dimension` 方向で二つに切り分けた `[Lower 側, Upper 側]`。その軸が最大ズームなら [`None`]。
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
     #[inline]
     pub(crate) fn halves(&self, dimension: Dimension) -> Option<[FlexId; 2]> {
         Some([
