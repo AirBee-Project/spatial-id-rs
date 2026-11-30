@@ -221,6 +221,8 @@ impl PagedFile {
             ids.iter().map(|&id| Box::new(staged(id).clone())).collect()
         };
         if !ids.is_empty() {
+            let len = self.len;
+            self.call(|reply| Request::Allocate { len, reply }).await?;
             self.page_writes.fetch_add(ids.len() as u64, Relaxed);
             self.round_trips.fetch_add(1, Relaxed);
         }
@@ -381,6 +383,32 @@ impl PagedFile {
         }
     }
 
+    /// ファイルの先頭 `len` ページの領域を確保する。ファイルがそれより大きければ何もしない。
+    async fn allocate(file: &File, len: u64) -> io::Result<()> {
+        let size = len * Page::SIZE as u64;
+        let current = file.metadata().await?.len();
+        if size <= current {
+            return Ok(());
+        }
+        // O_DIRECT でファイルの末尾より先や穴へ書くと、ext4 などでは並行に送っても1件ずつ順に進む。
+        // ブロックを先に確保しておけば、書き込みが並行に進む
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::{AsFd, AsRawFd};
+            let fd = file.as_fd().as_raw_fd();
+            let (offset, added) = (current as libc::off_t, (size - current) as libc::off_t);
+            if unsafe { libc::fallocate(fd, 0, offset, added) } == 0 {
+                return Ok(());
+            }
+            let err = io::Error::last_os_error();
+            // 確保できないファイルシステムでは、伸ばすだけにする
+            if err.raw_os_error() != Some(libc::EOPNOTSUPP) {
+                return Err(err);
+            }
+        }
+        file.set_len(size).await
+    }
+
     fn serve(path: &Path, opened: Reply<u64>, requests: flume::Receiver<Request>) {
         let runtime = match Runtime::new() {
             Ok(runtime) => runtime,
@@ -416,6 +444,9 @@ impl PagedFile {
                             let _ = reply.send(file.write_all_at(page, Page::offset(id)).await.0);
                         })
                         .detach();
+                    }
+                    Request::Allocate { len, reply } => {
+                        let _ = reply.send(Self::allocate(&file, len).await);
                     }
                     Request::Truncate { len, reply } => {
                         let _ = reply.send(file.set_len(len * Page::SIZE as u64).await);
@@ -463,6 +494,10 @@ enum Request {
     Write {
         id: PageId,
         page: Box<Page>,
+        reply: Reply<()>,
+    },
+    Allocate {
+        len: u64,
         reply: Reply<()>,
     },
     Truncate {
