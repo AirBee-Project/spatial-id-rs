@@ -7,8 +7,6 @@ use std::collections::HashMap;
 
 /// 領域への操作。意味は [`SpatialIdMap`](crate::SpatialIdMap) の同名の操作と同じ。
 pub(super) enum Op<'a, V> {
-    /// 値を書き込む。既に値がある場所は上書きする。
-    Insert(EncodedValue),
     /// まだ値のない場所にだけ値を書き込む。
     Upsert(EncodedValue),
     /// 空にし、取り除いた領域と値を積む。
@@ -27,7 +25,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         let Some(node) = node else {
             return match op {
                 Op::Remove(_) => Ok((None, false)),
-                Op::Insert(value) | Op::Upsert(value) => {
+                Op::Upsert(value) => {
                     Ok((Some(Node::Value(value.clone()).rebase(target, this)?), true))
                 }
             };
@@ -35,15 +33,6 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
         if target == this {
             match op {
-                Op::Insert(value) => {
-                    // 中身が Value だけのページを指す RefPage もあるので、Value かどうかではなく中身で比べる。
-                    // 中身が同じなのに変更ありとすると、片側だけ編集した両側を比べずに割ったままにしてしまう
-                    let value = Node::Value(value.clone());
-                    if self.same_content(&node, &value, pages).await? {
-                        return Ok((Some(node), false));
-                    }
-                    return Ok((Some(value), true));
-                }
                 Op::Remove(removed) => {
                     self.collect(&node, *this, this, removed).await?;
                     return Ok((None, true));
@@ -54,9 +43,6 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
         let node = match node {
             Node::Value(old) if matches!(op, Op::Upsert(_)) => {
-                return Ok((Some(Node::Value(old)), false));
-            }
-            Node::Value(old) if matches!(op, Op::Insert(value) if *value == old) => {
                 return Ok((Some(Node::Value(old)), false));
             }
             Node::Skip { path, child } => {

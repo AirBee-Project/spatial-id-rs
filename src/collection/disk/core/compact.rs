@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 impl<V: DiskValue> FlexTreeCore<V> {
     pub async fn compact(&mut self) -> Result<(), Error> {
+        self.apply_buffer().await?;
         let roots = self.roots;
         let pages = self.live_pages_in_preorder().await?;
         self.roots = self.relocate(roots, &pages, self.file.len()).await?;

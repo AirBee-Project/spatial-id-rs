@@ -53,7 +53,8 @@ pub(crate) struct PagedFile {
     requests: flume::Sender<Request>,
     /// 割り当て済みのページ数。開いた時点のファイルのページ数（末尾の半端なページも1ページと数える）から始まり、
     /// 書く前の割り当てでも増える。
-    len: u64,
+    // 読み出しでも &self のままページを割り当てるので、原子的に数える
+    len: AtomicU64,
     /// 専用スレッド。drop で終わるのを待つために持ち、待ったら [`None`] にする。
     worker: Option<thread::JoinHandle<()>>,
     // 読み出しは &self なので、マップと集合を Sync に保ったまま書き換えられるよう Mutex に入れる
@@ -87,7 +88,7 @@ impl PagedFile {
             })?;
         Ok(PagedFile {
             requests,
-            len,
+            len: AtomicU64::new(len),
             worker: Some(worker),
             cache: Mutex::default(),
             page_reads: AtomicU64::new(0),
@@ -99,7 +100,7 @@ impl PagedFile {
     }
 
     pub(crate) fn len(&self) -> u64 {
-        self.len
+        self.len.load(Relaxed)
     }
 
     pub(crate) fn stats(&self) -> IoStats {
@@ -114,14 +115,12 @@ impl PagedFile {
 
     /// 先頭の `len` ページを割り当て済みにする。
     pub(crate) fn reserve(&mut self, len: u64) {
-        self.len = self.len.max(len);
+        self.len.fetch_max(len, Relaxed);
     }
 
     /// 末尾に 1 ページを割り当てる。
-    pub(crate) fn alloc(&mut self) -> PageId {
-        let id = PageId(self.len);
-        self.len += 1;
-        id
+    pub(crate) fn alloc(&self) -> PageId {
+        PageId(self.len.fetch_add(1, Relaxed))
     }
 
     /// `id` が示すページを読み出す。
@@ -162,7 +161,7 @@ impl PagedFile {
     /// `ids` が示すページをキャッシュから `ids` の順に取り出し、キャッシュにないページは [`None`] にして返す。
     /// [`None`] のページの読み込みは専用スレッドへ送り、応答を待つ受け口を同じ順に添える。
     fn send_reads(&self, ids: &[PageId]) -> Result<CachedOrPending, StorageError> {
-        if ids.iter().any(|id| id.0 >= self.len) {
+        if ids.iter().any(|id| id.0 >= self.len()) {
             return Err(StorageError::Corrupt);
         }
         let cached: Vec<_> = {
@@ -197,7 +196,7 @@ impl PagedFile {
 
     /// 割り当て済みの `id` が示すページを、ファイルに書かずに預ける。預けたページは書いたページと同じように読める。
     pub(crate) fn stage(&self, id: PageId, page: Box<Page>) {
-        debug_assert!(id.0 < self.len);
+        debug_assert!(id.0 < self.len());
         self.cache().stage(id, page);
     }
 
@@ -221,7 +220,7 @@ impl PagedFile {
             ids.iter().map(|&id| Box::new(staged(id).clone())).collect()
         };
         if !ids.is_empty() {
-            let len = self.len;
+            let len = self.len();
             self.call(|reply| Request::Allocate { len, reply }).await?;
             self.page_writes.fetch_add(ids.len() as u64, Relaxed);
             self.round_trips.fetch_add(1, Relaxed);
@@ -245,12 +244,12 @@ impl PagedFile {
     /// 預かっているページをすべて捨て、割り当てを先頭の `len` ページに戻す。
     pub(crate) fn discard(&mut self, len: u64) {
         self.cache().discard_staged();
-        self.len = len;
+        *self.len.get_mut() = len;
     }
 
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
     pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), StorageError> {
-        debug_assert!(id.0 < self.len);
+        debug_assert!(id.0 < self.len());
         self.page_writes.fetch_add(1, Relaxed);
         let written = page.clone();
         self.call(|reply| Request::Write { id, page, reply })
