@@ -54,6 +54,8 @@ pub(crate) struct PagedFile {
     /// 割り当て済みのページ数。開いた時点のファイルのページ数（末尾の半端なページも1ページと数える）から始まり、
     /// 書く前の割り当てでも増える。
     len: u64,
+    /// 最後に [`flush`](Self::flush) したときの [`len`](Self::len)。預かったページを捨てるとき、割り当てをここへ戻す。
+    flushed_len: u64,
     /// 専用スレッド。drop で終わるのを待つために持ち、待ったら [`None`] にする。
     worker: Option<thread::JoinHandle<()>>,
     // 読み出しは &self なので、マップと集合を Sync に保ったまま書き換えられるよう Mutex に入れる
@@ -88,6 +90,7 @@ impl PagedFile {
         Ok(PagedFile {
             requests,
             len,
+            flushed_len: len,
             worker: Some(worker),
             cache: Mutex::default(),
             page_reads: AtomicU64::new(0),
@@ -112,9 +115,10 @@ impl PagedFile {
         }
     }
 
-    /// 先頭の `len` ページを割り当て済みにする。
+    /// 先頭の `len` ページを、預けずに直に書くページとして割り当て済みにする。
     pub(crate) fn reserve(&mut self, len: u64) {
         self.len = self.len.max(len);
+        self.flushed_len = self.flushed_len.max(len);
     }
 
     /// 末尾に 1 ページを割り当てる。
@@ -195,6 +199,53 @@ impl PagedFile {
         page
     }
 
+    /// 割り当て済みの `id` が示すページを、ファイルに書かずに預ける。預けたページは書いたページと同じように読める。
+    pub(crate) fn stage(&self, id: PageId, page: Box<Page>) {
+        debug_assert!(id.0 < self.len);
+        self.cache().stage(id, page);
+    }
+
+    /// `id` が示すページを預かっているか。
+    pub(crate) fn is_staged(&self, id: PageId) -> bool {
+        self.cache().staged(id).is_some()
+    }
+
+    /// 預かっているページのうち `ids` をまとめて書き、残りは捨てる。
+    ///
+    /// 書き込みをすべて送ってから応答を待つので、各ページの書き込みは並行に進む。
+    pub(crate) async fn flush(&mut self, ids: &[PageId]) -> Result<(), StorageError> {
+        let pages: Vec<Box<Page>> = {
+            let cache = self.cache();
+            let staged = |id| cache.staged(id).expect("預かっているページだけを書く");
+            ids.iter().map(|&id| Box::new(staged(id).clone())).collect()
+        };
+        if !ids.is_empty() {
+            self.page_writes.fetch_add(ids.len() as u64, Relaxed);
+            self.round_trips.fetch_add(1, Relaxed);
+        }
+        let responses = ids
+            .iter()
+            .zip(&pages)
+            .map(|(&id, page)| {
+                let page = page.clone();
+                self.send(|reply| Request::Write { id, page, reply })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for ((&id, page), response) in ids.iter().zip(pages).zip(responses) {
+            Self::receive(response).await?;
+            self.cache().insert(id, page);
+        }
+        self.flushed_len = self.len;
+        self.discard();
+        Ok(())
+    }
+
+    /// 預かっているページをすべて捨て、割り当てを最後に [`flush`](Self::flush) した時点に戻す。
+    pub(crate) fn discard(&mut self) {
+        self.cache().discard_staged();
+        self.len = self.flushed_len;
+    }
+
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
     pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), StorageError> {
         debug_assert!(id.0 < self.len);
@@ -207,13 +258,15 @@ impl PagedFile {
         Ok(())
     }
 
-    /// ファイルを先頭の `len` ページに切り詰める。
+    /// ファイルを先頭の `len` ページに切り詰め、預かっているページを捨てる。
     ///
     /// 切り詰めは永続化を待たない。落ちて切り詰めが消えても、残るのはどこからも辿られないページだけになる。
     pub(crate) async fn truncate(&mut self, len: u64) -> Result<(), StorageError> {
         self.call(|reply| Request::Truncate { len, reply }).await?;
         self.cache().truncate(len);
         self.len = len;
+        self.flushed_len = len;
+        self.discard();
         Ok(())
     }
 
@@ -339,7 +392,7 @@ impl PagedFile {
             }
         };
         let result = runtime.block_on(async {
-            let mut file = Self::open_locked(path).await?;
+            let file = Self::open_locked(path).await?;
             let len = match file.metadata().await {
                 Ok(metadata) => metadata.len().div_ceil(Page::SIZE as u64),
                 Err(err) => {
@@ -358,8 +411,13 @@ impl PagedFile {
                         })
                         .detach();
                     }
+                    // 呼び出し側は書き込みの応答を待ってから sync や切り詰めを送るので、書き込み同士は並行に進めてよい
                     Request::Write { id, page, reply } => {
-                        let _ = reply.send(file.write_all_at(page, Page::offset(id)).await.0);
+                        let mut file = file.clone();
+                        compio::runtime::spawn(async move {
+                            let _ = reply.send(file.write_all_at(page, Page::offset(id)).await.0);
+                        })
+                        .detach();
                     }
                     Request::Truncate { len, reply } => {
                         let _ = reply.send(file.set_len(len * Page::SIZE as u64).await);

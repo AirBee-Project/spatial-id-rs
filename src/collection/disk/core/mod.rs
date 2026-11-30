@@ -13,7 +13,8 @@ use crate::{AllowedIntervals, Error, FlexId, StorageError};
 use crate::{RangeId, SingleId, ZoomLevel};
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::marker::PhantomData;
-use std::{collections::HashMap, path::Path};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 #[derive(Debug)]
 pub(crate) struct FlexTreeCore<V> {
@@ -150,7 +151,11 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// ここまでの変更をファイルに残す。
+    ///
+    /// 変更で預けたページのうち、今のルートから辿れるものだけをまとめて書く。
     pub async fn commit(&mut self) -> Result<(), Error> {
+        let staged = self.staged_pages_in_use().await?;
+        self.file.flush(&staged).await?;
         self.file.sync().await?;
         Ok(self.write_meta(self.generation + 1).await?)
     }
@@ -158,6 +163,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     /// 最後のコミット以降の変更を捨て、直前のコミットの状態に戻す。
     pub fn abort(&mut self) {
         self.roots = self.committed_roots;
+        self.file.discard();
     }
 
     /// ファイルを閉じる。コミットしていない変更は捨てる。
@@ -310,6 +316,26 @@ impl<V: DiskValue> FlexTreeCore<V> {
         Ok(())
     }
 
+    /// 今のルートから辿れる、預けたままのページ。
+    ///
+    /// 預けたページが指すのは預けたページか書いたページで、書いたページは預けたページを指さないので、
+    /// 預けたページの中だけを辿ればよい。
+    async fn staged_pages_in_use(&self) -> Result<Vec<PageId>, StorageError> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::new();
+        let mut stack: Vec<PageId> = self.roots.iter().flatten().copied().collect();
+        while let Some(page_id) = stack.pop() {
+            if !self.file.is_staged(page_id) || !seen.insert(page_id) {
+                continue;
+            }
+            found.push(page_id);
+            self.read_page(page_id)
+                .await?
+                .for_each_ref_page(&mut |child| stack.push(*child));
+        }
+        Ok(found)
+    }
+
     /// `meta` をメタページに書き、永続化する。
     async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), StorageError> {
         let (page_id, page) = meta.encode();
@@ -346,26 +372,23 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 changed |= did_change;
             }
             if changed {
-                *root = match node {
-                    Some(node) => Some(self.store(node).await?),
-                    None => None,
-                };
+                *root = node.map(|node| self.store(node));
             }
         }
         self.roots = roots;
         Ok(())
     }
 
-    /// `node` をページに収まるよう分けて書き、ルートのページ番号を返す。
-    async fn store(&mut self, node: Node) -> Result<PageId, StorageError> {
+    /// `node` をページに収まるよう分けて預け、ルートのページ番号を返す。ファイルには [`commit`](Self::commit) で書く。
+    fn store(&mut self, node: Node) -> PageId {
         if let Node::RefPage { page_id, .. } = node {
-            return Ok(page_id);
+            return page_id;
         }
         let (root_id, node_pages) = NodePage::split(node, || self.file.alloc());
         for (page_id, node_page) in node_pages {
-            self.file.write(page_id, Page::of(&*node_page)).await?;
+            self.file.stage(page_id, Page::of(&*node_page));
         }
-        Ok(root_id)
+        root_id
     }
 
     /// ページ `page_id` の Node を読み出す。

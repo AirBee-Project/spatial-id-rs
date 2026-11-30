@@ -123,7 +123,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
 }
 
 impl Node {
-    fn for_each_ref_page(&mut self, f: &mut impl FnMut(&mut PageId)) {
+    pub(super) fn for_each_ref_page(&mut self, f: &mut impl FnMut(&mut PageId)) {
         match self {
             Node::RefPage { page_id, .. } => f(page_id),
             Node::Branch { lower, upper, .. } => {

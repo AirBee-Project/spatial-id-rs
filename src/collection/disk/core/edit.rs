@@ -168,13 +168,13 @@ impl<V: DiskValue> FlexTreeCore<V> {
         }
         let mut halves = [None, None];
         halves[side] = edited;
-        halves[1 - side] = Some(self.share(node).await?);
+        halves[1 - side] = Some(self.share(node));
         Ok((Node::join(this, dimension, halves, &regions)?, true))
     }
 
-    async fn share(&mut self, node: Node) -> Result<Node, StorageError> {
+    fn share(&mut self, node: Node) -> Node {
         if 2 * node.len() <= NodePage::BODY_LEN {
-            return Ok(node);
+            return node;
         }
         let (path, node) = match node {
             Node::Skip { path, child } => (Some(path), *child),
@@ -182,16 +182,16 @@ impl<V: DiskValue> FlexTreeCore<V> {
         };
         let split_dimensions = node.split_dimensions();
         let ref_page = Node::RefPage {
-            page_id: self.store(node).await?,
+            page_id: self.store(node),
             split_dimensions,
         };
-        Ok(match path {
+        match path {
             Some(path) => Node::Skip {
                 path,
                 child: Box::new(ref_page),
             },
             None => ref_page,
-        })
+        }
     }
 
     /// `a` と `b` が、[`Node::RefPage`] の先まで含めて同じ中身か。ページは違いが見つかるまでの分だけ読む。

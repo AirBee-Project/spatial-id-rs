@@ -3,9 +3,9 @@ use alloc::boxed::Box;
 use core::fmt;
 use std::collections::{BTreeMap, HashMap};
 
-/// 最近使ったページから順に残す、ページの LRU キャッシュ。
+/// 最近使ったページから順に残す、ページの LRU キャッシュ。まだファイルに書いていないページも預かる。
 ///
-/// 中身はファイルに書けたページと同じに保つ。ページを変えるのは書き込みと切り詰めだけで、どちらも
+/// 書いたページの中身はファイルと同じに保つ。ページを変えるのは書き込みと切り詰めだけで、どちらも
 /// [`PagedFile`](super::io::PagedFile) がここへ伝えるので、別に無効化しなくてよい。
 #[derive(Default)]
 pub(crate) struct PageCache {
@@ -15,14 +15,19 @@ pub(crate) struct PageCache {
     recency: BTreeMap<u64, PageId>,
     /// 次に使う時刻。使うたびに増やす。
     clock: u64,
+    /// まだファイルに書いていないページ。書くか捨てるまで、上限を超えても追い出さない。
+    staged: HashMap<PageId, Box<Page>>,
 }
 
 impl PageCache {
     /// 残すページ数の上限（16 MiB）。
     const CAPACITY: usize = 4096;
 
-    /// `id` のページの写し。あれば最近使ったものにする。
+    /// `id` のページの写し。書いたページなら最近使ったものにする。
     pub(crate) fn get(&mut self, id: PageId) -> Option<Box<Page>> {
+        if let Some(page) = self.staged.get(&id) {
+            return Some(page.clone());
+        }
         let (page, used) = self.pages.get_mut(&id)?;
         self.recency.remove(used);
         *used = self.clock;
@@ -31,8 +36,9 @@ impl PageCache {
         Some(page.clone())
     }
 
-    /// `id` のページを `page` にし、最近使ったものにする。上限を超えたら最も古いページを捨てる。
+    /// `id` のページを、ファイルに書いた `page` にし、最近使ったものにする。上限を超えたら最も古いページを捨てる。
     pub(crate) fn insert(&mut self, id: PageId, page: Box<Page>) {
+        self.staged.remove(&id);
         if let Some((_, used)) = self.pages.insert(id, (page, self.clock)) {
             self.recency.remove(&used);
         }
@@ -43,6 +49,21 @@ impl PageCache {
         {
             self.pages.remove(&oldest);
         }
+    }
+
+    /// まだファイルに書いていない `page` を `id` のページとして預かる。
+    pub(crate) fn stage(&mut self, id: PageId, page: Box<Page>) {
+        self.staged.insert(id, page);
+    }
+
+    /// 預かっている `id` のページ。
+    pub(crate) fn staged(&self, id: PageId) -> Option<&Page> {
+        self.staged.get(&id).map(|page| &**page)
+    }
+
+    /// 預かっているページをすべて捨てる。
+    pub(crate) fn discard_staged(&mut self) {
+        self.staged.clear();
     }
 
     /// 先頭の `len` ページより後ろを捨てる。
@@ -56,6 +77,7 @@ impl fmt::Debug for PageCache {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PageCache")
             .field("len", &self.pages.len())
+            .field("staged", &self.staged.len())
             .finish_non_exhaustive()
     }
 }
