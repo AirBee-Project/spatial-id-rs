@@ -1,7 +1,6 @@
 use crate::collection::IdIter;
-use crate::collection::disk::{
-    DiskValue, IoStats, core::EncodedValue, core::FlexTreeCore, core::Iter,
-};
+use crate::collection::disk::{IoStats, core::FlexTreeCore, core::Iter};
+use crate::collection::format::{DiskValue, EncodedValue};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
 use core::iter::FusedIterator;

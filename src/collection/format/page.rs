@@ -9,7 +9,7 @@ pub(crate) struct PageId(pub(crate) u64);
 
 #[repr(C, align(4096))]
 #[derive(FromZeros)]
-pub(crate) struct Page(pub(super) [u8; Page::SIZE]);
+pub(crate) struct Page(pub(crate) [u8; Page::SIZE]);
 
 const _: () = assert!(align_of::<Page>() == Page::SIZE);
 

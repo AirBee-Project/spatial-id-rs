@@ -1,9 +1,8 @@
-use super::{FlexTreeCore, leaves::Leaves};
-use crate::collection::disk::DiskValue;
+use super::FlexTreeCore;
+use crate::collection::format::{DiskValue, Leaves};
 use crate::query::{CancellationToken, QueryIter, QueryStream, SafeValue, Source};
-use crate::{Error, FlexId, RangeId};
+use crate::{Error, RangeId};
 use alloc::boxed::Box;
-use futures_util::stream;
 
 impl<V: DiskValue + SafeValue + 'static> Source for FlexTreeCore<V> {
     type Value = V;
@@ -22,26 +21,9 @@ impl<V: DiskValue + SafeValue + 'static> Source for FlexTreeCore<V> {
         targets: &'a [RangeId],
         _token: &'a CancellationToken,
     ) -> QueryStream<'a, V> {
-        let targets = Self::overlap_targets(targets);
-        let leaves = Leaves::new(self.roots, |region: &FlexId| {
-            targets.as_ref().is_none_or(|t| t.matches(region))
-        });
         let file = &self.file;
-        Box::pin(stream::unfold(
-            (leaves, targets),
-            move |(mut leaves, targets)| async move {
-                let allow = |region: &FlexId| targets.as_ref().is_none_or(|t| t.matches(region));
-                let leaf = leaves
-                    .next(allow, |ids| async move { file.read_many(&ids).await })
-                    .await?;
-                let entry = leaf
-                    .and_then(|(id, value)| Ok((id, V::decode(value.as_bytes())?)))
-                    .map_err(Error::from);
-                if entry.is_err() {
-                    leaves.stop();
-                }
-                Some((entry, (leaves, targets)))
-            },
-        ))
+        Box::pin(Leaves::stream(self.roots, targets, move |ids| async move {
+            file.read_many(&ids).await
+        }))
     }
 }

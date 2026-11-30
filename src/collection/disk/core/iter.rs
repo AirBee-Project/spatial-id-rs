@@ -1,5 +1,6 @@
-use super::{FlexTreeCore, leaves::Leaves};
-use crate::collection::disk::{DiskValue, io::PagedFile};
+use super::FlexTreeCore;
+use crate::collection::disk::io::PagedFile;
+use crate::collection::format::{DiskValue, Leaves};
 use crate::id::flex_id::ops::OverlapTargets;
 use crate::{Error, FlexId};
 use core::{fmt, iter::FusedIterator, marker::PhantomData};

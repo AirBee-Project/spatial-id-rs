@@ -5,7 +5,7 @@ mod value;
 
 pub(crate) use self::value::EncodedValue;
 use self::{branch::RawBranch, ref_page::RawRefPage, skip::RawLongSkip, skip::RawShortSkip};
-use crate::collection::disk::page::PageId;
+use crate::collection::format::PageId;
 use crate::id::dimension::{Dimension, DimensionSet};
 use crate::id::relative_flex_id::{RelativeFlexId, ShortRelativeFlexId};
 use crate::{FlexId, StorageError};
@@ -15,7 +15,7 @@ use zerocopy::{IntoBytes, TryFromBytes};
 /// 子の Node の種類。3bit で、あと 3 種類まで増やせる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, TryFromBytes)]
 #[repr(u8)]
-pub(super) enum NodeKind {
+pub(crate) enum NodeKind {
     Value = 0,
     Branch = 1,
     ShortSkip = 2,
@@ -32,7 +32,7 @@ impl TryFrom<u8> for NodeKind {
 
 /// ページから読み出した Node。親から渡される領域との相対位置で意味を持つ。
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum Node {
+pub(crate) enum Node {
     Value(EncodedValue),
     Branch {
         dimension: Dimension,
@@ -55,7 +55,7 @@ pub(super) enum Node {
 
 impl Node {
     /// 種類 `kind` の Node のバイト列 `bytes` を読み出す。
-    pub(super) fn decode(kind: NodeKind, bytes: &[u8]) -> Result<Self, StorageError> {
+    pub(crate) fn decode(kind: NodeKind, bytes: &[u8]) -> Result<Self, StorageError> {
         match kind {
             NodeKind::Value => Node::decode_value(bytes),
             NodeKind::Branch => Node::decode_branch(bytes),
@@ -66,7 +66,7 @@ impl Node {
     }
 
     /// 領域 `this` の自身の子と、子が受け持つ領域。Value と RefPage は子を持たない。
-    pub(super) fn children(
+    pub(crate) fn children(
         &self,
         this: &FlexId,
     ) -> Result<impl Iterator<Item = (&Node, FlexId)>, StorageError> {
@@ -94,7 +94,7 @@ impl Node {
     }
 
     /// [`write`](Self::write) したときの種類。
-    pub(super) fn kind(&self) -> NodeKind {
+    pub(crate) fn kind(&self) -> NodeKind {
         match self {
             Node::Value(_) => NodeKind::Value,
             Node::Branch { .. } => NodeKind::Branch,
@@ -107,7 +107,7 @@ impl Node {
     }
 
     /// [`write`](Self::write) したときのバイト長。
-    pub(super) fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.header_len()
             + match self {
                 Node::Branch { lower, upper, .. } => lower.len() + upper.len(),
@@ -117,7 +117,7 @@ impl Node {
     }
 
     /// [`write`](Self::write) したときの、子を除いたバイト長。
-    pub(super) fn header_len(&self) -> usize {
+    pub(crate) fn header_len(&self) -> usize {
         match (self.kind(), self) {
             (_, Node::Value(value)) => value.as_bytes().len(),
             (NodeKind::Branch, _) => size_of::<RawBranch>(),
@@ -128,7 +128,7 @@ impl Node {
         }
     }
 
-    pub(super) fn split_dimensions(&self) -> DimensionSet {
+    pub(crate) fn split_dimensions(&self) -> DimensionSet {
         match self {
             Node::Value(_) => DimensionSet::EMPTY,
             Node::Branch {
@@ -142,7 +142,7 @@ impl Node {
     }
 
     /// 自身のバイト列を `dst` の先頭から書き、残りのスライスを返す。
-    pub(super) fn write<'a>(&self, dst: &'a mut [u8]) -> &'a mut [u8] {
+    pub(crate) fn write<'a>(&self, dst: &'a mut [u8]) -> &'a mut [u8] {
         fn put<'a>(dst: &'a mut [u8], src: &[u8]) -> &'a mut [u8] {
             let (head, rest) = dst.split_at_mut(src.len());
             head.copy_from_slice(src);

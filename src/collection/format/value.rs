@@ -1,13 +1,13 @@
 use crate::StorageError;
 use alloc::{string::String, vec::Vec};
 
-/// [`SpatialIdMap`](super::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
+/// [`SpatialIdMap`](crate::collection::disk::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
 pub trait DiskValue: Clone {
     /// ファイルに記録し、別の型で開こうとしたときに見つけるための名前。型ごとに一意にし、後から変えないこと。
     fn type_name() -> String;
 
     /// 自身のバイト列を返す。
-    /// バイト列は [`SpatialIdMap::MAX_VALUE_LEN`](super::SpatialIdMap::MAX_VALUE_LEN) バイト以下にすること。
+    /// バイト列は [`SpatialIdMap::MAX_VALUE_LEN`](crate::collection::disk::SpatialIdMap::MAX_VALUE_LEN) バイト以下にすること。
     /// 超える値は書き込むときに [`StorageError::ValueTooLarge`] になる。
     fn encode(&self) -> impl AsRef<[u8]>;
 

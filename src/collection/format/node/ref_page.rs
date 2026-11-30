@@ -1,6 +1,6 @@
 use super::Node;
 use crate::StorageError;
-use crate::collection::disk::page::PageId;
+use crate::collection::format::PageId;
 use crate::id::dimension::DimensionSet;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
