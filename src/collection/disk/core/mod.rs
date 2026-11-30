@@ -25,6 +25,8 @@ pub(crate) struct FlexTreeCore<V> {
     roots: [Option<PageId>; 2],
     /// 最後にコミットしたときの [`roots`](Self::roots)。[`abort`](Self::abort) で戻す先。
     committed_roots: [Option<PageId>; 2],
+    /// 最後にコミットしたときの、割り当て済みのページ数。[`abort`](Self::abort) で戻す先。
+    committed_len: u64,
     /// [`DiskValue::type_name`]。
     value_type: String,
     value: PhantomData<fn() -> V>,
@@ -57,6 +59,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         };
 
         Ok(FlexTreeCore {
+            committed_len: file.len(),
             file,
             generation,
             roots,
@@ -154,8 +157,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     ///
     /// 変更で預けたページのうち、今のルートから辿れるものだけをまとめて書く。
     pub async fn commit(&mut self) -> Result<(), Error> {
-        let staged = self.staged_pages_in_use().await?;
-        self.file.flush(&staged).await?;
+        self.file.flush(&self.staged_pages_in_use().await?).await?;
         self.file.sync().await?;
         Ok(self.write_meta(self.generation + 1).await?)
     }
@@ -163,7 +165,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     /// 最後のコミット以降の変更を捨て、直前のコミットの状態に戻す。
     pub fn abort(&mut self) {
         self.roots = self.committed_roots;
-        self.file.discard();
+        self.file.discard(self.committed_len);
     }
 
     /// ファイルを閉じる。コミットしていない変更は捨てる。
@@ -313,6 +315,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         Self::write_meta_page(&self.file, &meta).await?;
         self.generation = generation;
         self.committed_roots = self.roots;
+        self.committed_len = self.file.len();
         Ok(())
     }
 
@@ -376,6 +379,11 @@ impl<V: DiskValue> FlexTreeCore<V> {
             }
         }
         self.roots = roots;
+        // 預けたページの書き出しは、新しいルートを roots に入れてからにする。
+        // 入れる前に辿ると、編集中のページに辿り着けずに捨ててしまう
+        if self.file.is_staged_full() {
+            self.file.flush(&self.staged_pages_in_use().await?).await?;
+        }
         Ok(())
     }
 

@@ -54,8 +54,6 @@ pub(crate) struct PagedFile {
     /// 割り当て済みのページ数。開いた時点のファイルのページ数（末尾の半端なページも1ページと数える）から始まり、
     /// 書く前の割り当てでも増える。
     len: u64,
-    /// 最後に [`flush`](Self::flush) したときの [`len`](Self::len)。預かったページを捨てるとき、割り当てをここへ戻す。
-    flushed_len: u64,
     /// 専用スレッド。drop で終わるのを待つために持ち、待ったら [`None`] にする。
     worker: Option<thread::JoinHandle<()>>,
     // 読み出しは &self なので、マップと集合を Sync に保ったまま書き換えられるよう Mutex に入れる
@@ -90,7 +88,6 @@ impl PagedFile {
         Ok(PagedFile {
             requests,
             len,
-            flushed_len: len,
             worker: Some(worker),
             cache: Mutex::default(),
             page_reads: AtomicU64::new(0),
@@ -115,10 +112,9 @@ impl PagedFile {
         }
     }
 
-    /// 先頭の `len` ページを、預けずに直に書くページとして割り当て済みにする。
+    /// 先頭の `len` ページを割り当て済みにする。
     pub(crate) fn reserve(&mut self, len: u64) {
         self.len = self.len.max(len);
-        self.flushed_len = self.flushed_len.max(len);
     }
 
     /// 末尾に 1 ページを割り当てる。
@@ -210,10 +206,15 @@ impl PagedFile {
         self.cache().staged(id).is_some()
     }
 
-    /// 預かっているページのうち `ids` をまとめて書き、残りは捨てる。
+    /// 預かっているページが上限に達したか。
+    pub(crate) fn is_staged_full(&self) -> bool {
+        self.cache().is_staged_full()
+    }
+
+    /// 預かっているページのうち `ids` をまとめて書き、残りは捨てる。割り当ては戻さない。
     ///
     /// 書き込みをすべて送ってから応答を待つので、各ページの書き込みは並行に進む。
-    pub(crate) async fn flush(&mut self, ids: &[PageId]) -> Result<(), StorageError> {
+    pub(crate) async fn flush(&self, ids: &[PageId]) -> Result<(), StorageError> {
         let pages: Vec<Box<Page>> = {
             let cache = self.cache();
             let staged = |id| cache.staged(id).expect("預かっているページだけを書く");
@@ -235,15 +236,14 @@ impl PagedFile {
             Self::receive(response).await?;
             self.cache().insert(id, page);
         }
-        self.flushed_len = self.len;
-        self.discard();
+        self.cache().discard_staged();
         Ok(())
     }
 
-    /// 預かっているページをすべて捨て、割り当てを最後に [`flush`](Self::flush) した時点に戻す。
-    pub(crate) fn discard(&mut self) {
+    /// 預かっているページをすべて捨て、割り当てを先頭の `len` ページに戻す。
+    pub(crate) fn discard(&mut self, len: u64) {
         self.cache().discard_staged();
-        self.len = self.flushed_len;
+        self.len = len;
     }
 
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
@@ -264,9 +264,7 @@ impl PagedFile {
     pub(crate) async fn truncate(&mut self, len: u64) -> Result<(), StorageError> {
         self.call(|reply| Request::Truncate { len, reply }).await?;
         self.cache().truncate(len);
-        self.len = len;
-        self.flushed_len = len;
-        self.discard();
+        self.discard(len);
         Ok(())
     }
 
