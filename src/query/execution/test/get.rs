@@ -18,7 +18,7 @@ fn get_shift_x_wrapped_coarsen_matches_whole() {
         .query()
         .shift_x(2, -1)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let expected_values: Vec<u32> = expected.flat_single_ids(None).map(|(_, v)| *v).collect();
 
@@ -50,7 +50,7 @@ fn get_chained_shift_x_wrapped_intermediate_bounds_matches_whole() {
         .shift_x(2, -3)
         .shift_x(2, -2)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let expected_values: Vec<u32> = expected.flat_single_ids(None).map(|(_, v)| *v).collect();
 
@@ -81,7 +81,7 @@ fn partial_get_matches_whole() {
         .shift_x(10, 1)
         .shift_y(10, 2)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let target = FlexId::new(10, 10, 10, 11, 10, 12).unwrap();
@@ -116,7 +116,7 @@ fn get_returns_only_existing_values() {
 
 /// `get` は時間軸でも絞り込む。
 ///
-/// 木の走査は時間Segmentの2分割境界で枝刈りするが、ターゲットの秒区間とSegment境界は一致するとは
+/// 木の走査は `TimeSegment` の2分割境界で枝刈りするが、ターゲットの秒区間と `TimeSegment` 境界は一致するとは
 /// 限らないので、はみ出した葉が残りうる。最終フィルタ（[`FlexId::intersects_range`]）が
 /// 時間を見ていないと、同じFlexIdの**別時刻の値**がそのまま返ってしまう。
 #[cfg(feature = "temporal_id")]
@@ -125,7 +125,7 @@ fn get_filters_by_time() {
     use crate::{Interval, SingleId, SpatialIdMap};
     use alloc::collections::BTreeSet;
 
-    let time_segment = |t: u64| {
+    let hour_id = |t: u64| {
         SingleId::new(10, 0, 5, 5)
             .unwrap()
             .time_with(Interval::HOUR, t)
@@ -133,10 +133,10 @@ fn get_filters_by_time() {
     };
 
     let mut table: SpatialIdMap<i32> = SpatialIdMap::new();
-    table.insert(time_segment(0), 1); // [0, 3600)
-    table.insert(time_segment(10), 2); // [36000, 39600)
+    table.insert(hour_id(0), 1); // [0, 3600)
+    table.insert(hour_id(10), 2); // [36000, 39600)
 
-    for (target, expected) in [(time_segment(0), 1), (time_segment(10), 2)] {
+    for (target, expected) in [(hour_id(0), 1), (hour_id(10), 2)] {
         let values: BTreeSet<i32> = table
             .clone()
             .query()
@@ -171,7 +171,7 @@ fn get_directional_falloff_matches_whole() {
             .query()
             .falloff_f(4, 2, side, FalloffPattern::Linear, Sum)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
         let target_f = FlexId::new(4, 3, 4, 2, 4, 2).unwrap();
         assert_eq!(
@@ -188,7 +188,7 @@ fn get_directional_falloff_matches_whole() {
             .query()
             .falloff_x(4, 2, side, FalloffPattern::Linear, Sum)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
         let target_x = FlexId::new(4, 2, 4, 3, 4, 2).unwrap();
         assert_eq!(
@@ -205,7 +205,7 @@ fn get_directional_falloff_matches_whole() {
             .query()
             .falloff_y(4, 2, side, FalloffPattern::Linear, Sum)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();
         let target_y = FlexId::new(4, 2, 4, 2, 4, 1).unwrap();
         assert_eq!(
@@ -228,7 +228,7 @@ fn get_zoom_out_wrapped_target_matches_whole() {
         .query()
         .zoom_out(2, Sum)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let expected_vals: Vec<u32> = expected.flat_single_ids(None).map(|(_, v)| *v).collect();
 
@@ -250,8 +250,20 @@ struct FailingSource;
 
 impl crate::Source for FailingSource {
     type Value = u32;
+    type Mode = crate::query::ReadSync;
 
-    fn read_flex_ids<'a>(
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [crate::RangeId],
+        token: &'a crate::CancellationToken,
+    ) -> crate::query::QueryStream<'a, u32> {
+        let items = crate::query::SyncSource::read(self, targets, token).unwrap();
+        alloc::boxed::Box::pin(futures_util::stream::iter(items))
+    }
+}
+
+impl crate::query::SyncSource for FailingSource {
+    fn read<'a>(
         &'a self,
         _targets: &[crate::RangeId],
         _token: &crate::CancellationToken,
@@ -291,14 +303,29 @@ fn get_with_multiple_targets_returns_union() {
     let b = crate::RangeId::new(3, [0, 0], [2, 4], [0, 0]).unwrap();
 
     let values = |table: SpatialIdMap<u32>| -> Vec<u32> { table.iter().map(|(_, v)| *v).collect() };
-    let from_array = values(query.get([a, b]).into_map().unwrap());
+    let from_array = values(
+        query
+            .get([a, b])
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
+            .unwrap(),
+    );
     assert_eq!(from_array, alloc::vec![1, 2, 3, 4]);
     assert_eq!(
-        values(query.get(alloc::vec![a, b]).into_map().unwrap()),
+        values(
+            query
+                .get(alloc::vec![a, b])
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
+                .unwrap()
+        ),
         from_array
     );
     assert_eq!(
-        values(query.get(&[a, b][..]).into_map().unwrap()),
+        values(
+            query
+                .get(&[a, b][..])
+                .collect::<Result<crate::SpatialIdMap<_>, _>>()
+                .unwrap()
+        ),
         from_array
     );
 }
@@ -310,7 +337,12 @@ fn get_whole_returns_everything() {
     table.insert(FlexId::new(3, -8, 3, 0, 3, 0).unwrap(), 1);
     table.insert(FlexId::new(3, 7, 3, 7, 3, 7).unwrap(), 2);
 
-    let got = table.clone().query().get(..).into_map().unwrap();
+    let got = table
+        .clone()
+        .query()
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
+        .unwrap();
     assert_eq!(got, table);
 }
 
@@ -333,16 +365,12 @@ fn get_clips_and_get_overlapping_does_not() {
     let target = crate::SingleId::new(20, 1, 101, 2).unwrap();
     let target_id = target.flex_ids().next().unwrap();
 
-    let clipped: Vec<_> = query
-        .get(target)
-        .into_flex_ids()
-        .map(Result::unwrap)
-        .collect();
+    let clipped: Vec<_> = query.get(target).flex_ids().map(Result::unwrap).collect();
     assert_eq!(clipped, alloc::vec![(target_id, 7)]);
 
     let overlapping: Vec<_> = query
         .get_overlapping(target)
-        .into_flex_ids()
+        .flex_ids()
         .map(Result::unwrap)
         .collect();
     assert_eq!(overlapping, alloc::vec![(coarse, 7)]);
@@ -360,7 +388,7 @@ fn get_with_overlapping_targets_yields_each_place_once_in_order() {
 
     let pieces: Vec<(FlexId, u32)> = query
         .get(alloc::vec![big, inside.into()])
-        .into_flex_ids()
+        .flex_ids()
         .map(Result::unwrap)
         .collect();
     for pair in pieces.windows(2) {
@@ -372,60 +400,76 @@ fn get_with_overlapping_targets_yields_each_place_once_in_order() {
         );
     }
     let from_pieces: SpatialIdMap<u32> = pieces.into_iter().collect();
-    assert_eq!(from_pieces, query.get(big).into_map().unwrap());
+    assert_eq!(
+        from_pieces,
+        query
+            .get(big)
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
+            .unwrap()
+    );
 }
 
 #[test]
-fn into_set_returns_spatial_id_set() {
+fn collects_unit_values_into_spatial_id_set() {
     let mut table = SpatialIdMap::<u32>::new();
     let id = FlexId::new(16, 0, 16, 6, 16, 0).unwrap();
     table.insert(id, 42);
 
-    let set = table.query().get(..).into_set().unwrap();
+    let set = table
+        .query()
+        .map_values(|_| ())
+        .get(..)
+        .collect::<Result<crate::SpatialIdSet, _>>()
+        .unwrap();
     let mut expected = crate::SpatialIdSet::new();
     expected.insert(id);
     assert_eq!(set, expected);
 }
 
 #[test]
-fn into_set_yields_validation_error() {
-    let query = SpatialIdMap::<u32>::new().query().shift_x(100, 3);
-    assert!(query.get(..).into_set().is_err());
+fn collecting_into_spatial_id_set_yields_validation_error() {
+    let query = SpatialIdMap::<u32>::new()
+        .query()
+        .shift_x(100, 3)
+        .map_values(|_| ());
+    assert!(
+        query
+            .get(..)
+            .collect::<Result<crate::SpatialIdSet, _>>()
+            .is_err()
+    );
 }
 
+/// `flex_ids` と `single_ids` は既定の `RangeId` 出力と一致する領域を返す。
 #[test]
-fn query_into_map_and_into_set_match_get_whole() {
-    let mut table = SpatialIdMap::<u32>::new();
-    table.insert(FlexId::new(16, 0, 16, 6, 16, 0).unwrap(), 42);
-
-    let query = || table.clone().query().shift_x(16, 1);
-    let expected_map = query().get(..).into_map().unwrap();
-    let expected_set = query().get(..).into_set().unwrap();
-    assert_eq!(query().into_map().unwrap(), expected_map);
-    assert_eq!(query().into_set().unwrap(), expected_set);
-}
-
-#[test]
-fn query_into_map_and_into_set_yield_validation_error() {
-    let query = || SpatialIdMap::<u32>::new().query().shift_x(100, 3);
-    assert!(query().into_map().is_err());
-    assert!(query().into_set().is_err());
-}
-
-/// `into_flex_ids` は同じ領域を `FlexId` で、同じ順に返す。
-#[test]
-fn into_flex_matches_range_id_output() {
+fn flex_and_single_ids_match_range_id_output() {
     let mut table = SpatialIdMap::<u32>::new();
     table.insert(FlexId::new(16, 0, 16, 6, 16, 0).unwrap(), 1);
     table.insert(FlexId::new(16, 0, 16, 7, 16, 0).unwrap(), 2);
+    table.insert(
+        crate::RangeId::new(16, [0, 1], [10, 11], [0, 0]).unwrap(),
+        3,
+    );
     let query = table.query();
 
     let ranges: Vec<_> = query.get(..).map(Result::unwrap).collect();
-    let flexes = query.get(..).into_flex_ids().map(Result::unwrap);
+    let flexes = query.get(..).flex_ids().map(Result::unwrap);
     assert_eq!(
         ranges,
         flexes
             .map(|(id, v)| (crate::RangeId::from(id), v))
             .collect::<Vec<_>>()
     );
+
+    let singles: Vec<_> = query.get(..).single_ids().map(Result::unwrap).collect();
+    let expected_singles: Vec<_> = ranges
+        .into_iter()
+        .flat_map(|(id, v)| id.single_ids().map(move |s| (s, v)))
+        .collect();
+    assert_eq!(singles, expected_singles);
+
+    // 検証エラーもそのまま伝播する
+    let invalid = SpatialIdMap::<u32>::new().query().shift_x(100, 3);
+    let err_items: Vec<_> = invalid.get(..).single_ids().collect();
+    assert!(matches!(err_items.as_slice(), [Err(_)]));
 }

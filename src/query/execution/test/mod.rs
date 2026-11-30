@@ -3,7 +3,7 @@ pub(crate) mod get;
 
 use crate::{SingleId, Source, SpatialIdMap};
 
-/// 同じ(X,Y)・異なるFの2Segmentにextrude_fを適用すると、Max方針で全出力Segmentが最大値になる。
+/// 同じ(X,Y)・異なるFの2要素にextrude_fを適用すると、Max方針で全出力要素が最大値になる。
 #[test]
 fn extrude_f_same_xy_diff_f_resolves_via_policy() {
     let mut table = SpatialIdMap::new();
@@ -14,16 +14,16 @@ fn extrude_f_same_xy_diff_f_resolves_via_policy() {
         .query()
         .extrude_f(10, -1, 1, crate::query::merge_policy::Max)
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     for (_, v) in out.flat_single_ids(None) {
-        assert_eq!(*v, 20, "Max(10,20)は全出力Segmentで20になるはず");
+        assert_eq!(*v, 20, "Max(10,20)は全出力要素で20になるはず");
     }
 }
 
 /// 回帰テスト: extrude_f/x/yは、列（他2軸のfootprint）でまとめて展開してから木を再構築する。
-/// 列同士は「他軸で区別されていた粗いSegmentとその内側のネストした細かいSegment」により
+/// 列同士は「他軸で区別されていた粗いノードとその内側のネストした細かいノード」により
 /// 互いに素とは限らないため、`from_flexids` へ渡す前の順序を決定的にしておかないと、
 /// 同一入力でも実行のたびに結果が変わりうる（実データで実際に再現したバグ）。
 #[cfg(feature = "unstable")]
@@ -42,21 +42,21 @@ fn extrude_result_is_deterministic_across_runs() {
         t.query()
             .extrude_f(25, 0, 3, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
     let run_x = |t: SpatialIdMap<u32>| {
         t.query()
             .extrude_x(25, 7450000, 7450100, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
     let run_y = |t: SpatialIdMap<u32>| {
         t.query()
             .extrude_y(25, 3301000, 3301100, crate::query::merge_policy::Max)
             .get(..)
-            .into_map()
+            .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap()
     };
 

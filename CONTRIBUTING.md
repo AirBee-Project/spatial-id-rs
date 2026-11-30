@@ -10,6 +10,15 @@
 4. 下記のチェックを手元で通す。
 5. GitHub に push して Pull Request を作る。
 
+## 独自コマンド
+
+[.cargo/config.toml](.cargo/config.toml) のエイリアス。リポジトリのルートで実行する。
+
+| コマンド              | 内容                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `cargo play`          | 全 feature と tokio を有効にして [playground/src/main.rs](playground/src/main.rs) を実行する             |
+| `cargo docsrs --open` | docs.rs と同じ設定（全 feature と `--cfg docsrs`）でドキュメントを作り、各 API に要る feature も表示する |
+
 ## コミットメッセージ
 
 [Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。リリース時のバージョンと [CHANGELOG.md](CHANGELOG.md) は `main` のコミットメッセージから自動生成されるため、PR のすべてのコミットが対象で、CI（commitlint）で検証される。
@@ -39,6 +48,14 @@
 ## ドキュメント
 
 rustdoc は日本語・常体で書く（[docs/docs-rule.md](docs/docs-rule.md)）。設計思想は rustdoc ではなく [docs/](docs/) に書き、命名は [docs/method-naming.md](docs/method-naming.md) と [docs/file-naming-conventions.md](docs/file-naming-conventions.md) に従う。
+
+## ライセンスと権利
+
+本プロジェクトは [The Clear BSD License](LICENSE) で提供しており、特許出願中の技術を含む（[PATENTS](PATENTS)）。Pull Request を送ることで、貢献者は次のことに同意したものとする。
+
+- 貢献したコードやドキュメントが、本プロジェクトのライセンスで提供されること。
+- 学生団体AirBee が、貢献を含む本ソフトウェアのライセンスを将来変更し、または別のライセンス（商用ライセンスを含む）を追加できること。
+- 貢献したものについて、自身がこれらを許諾する権利を持っていること（所属先の規程などで権利が制限される場合は、事前に確認すること）。
 
 # リリース手順
 

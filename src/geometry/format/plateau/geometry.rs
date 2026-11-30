@@ -60,10 +60,9 @@ impl Ring {
         Self(outer)
     }
 
-    /// 頂点が 3 つ以上残る場合だけ [`Polygon`] にする。
+    /// 面として有効な場合だけ [`Polygon`] にする。
     fn into_polygon(self) -> Option<Polygon> {
-        let polygon = Polygon::new(self.0);
-        (!polygon.vertices().is_empty()).then_some(polygon)
+        Polygon::new(self.0).ok()
     }
 
     /// ECEF での面の法線（Newell 法）。地球中心からの大きな座標の桁落ちを避けるため、始点を原点にする。

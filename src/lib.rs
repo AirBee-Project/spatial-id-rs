@@ -11,6 +11,14 @@ extern crate std;
 
 // rustdoc 用の画像は crate に同梱せず、同じバージョンのタグを指す GitHub 上の URL を参照する。
 // `![代替テキスト][ラベル]` から参照する、参照リンク定義を生成する。
+#[cfg(local_doc_images)]
+macro_rules! doc_image {
+    ($label:literal, $path:literal) => {
+        concat!("\n\n[", $label, "]: ", env!("DOC_BASE_URL"), "/", $path)
+    };
+}
+
+#[cfg(not(local_doc_images))]
 macro_rules! doc_image {
     ($label:literal, $path:literal) => {
         concat!(
@@ -33,7 +41,12 @@ mod id;
 pub mod query;
 pub mod time;
 
+#[cfg(any(doc, doctest))]
+pub mod _tutorial;
+
 pub use error::Error;
+#[cfg(any(feature = "disk", feature = "http"))]
+pub use error::StorageError;
 pub use id::{
     FlexId, IntoRange, RangeId, Side, SingleId, SpatialId, SpatialIdError, Zoom, ZoomLevel,
 };
@@ -43,9 +56,11 @@ pub(crate) use error::{GeometryError, QueryError};
 
 // クレート内部では、公開パスを書かずに短く参照する
 #[allow(unused_imports)]
-pub(crate) use collection::{SpatialIdMap, SpatialIdSet};
+pub(crate) use collection::mem::{SpatialIdMap, SpatialIdSet};
 #[allow(unused_imports)]
 pub(crate) use geometry::constants::{WGS84_A, WGS84_E2, WGS84_F};
+#[allow(unused_imports)]
+pub(crate) use geometry::vec2::Vec2;
 #[allow(unused_imports)]
 pub(crate) use geometry::vec3::{
     traits::Vec3, vec3_ecef::Vec3Ecef, vec3_fractionalid::Vec3FractionalId,

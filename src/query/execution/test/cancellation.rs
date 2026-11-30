@@ -1,7 +1,7 @@
 use alloc::vec;
 
-use crate::query::execution::run_unary_chain;
 use crate::query::traits::UnaryOperator;
+use crate::query::{Node, SyncSource};
 use crate::{CancellationToken, Error, QueryError, RangeId, SingleId, Source, SpatialIdMap};
 
 #[test]
@@ -17,7 +17,7 @@ fn get_cancellable_stops_immediately_when_already_cancelled() {
         .query()
         .shift_x(10, 1)
         .get_cancellable(bounds, &token)
-        .into_map();
+        .collect::<Result<crate::SpatialIdMap<_>, _>>();
 
     assert_eq!(result, Err(Error::Query(QueryError::Cancelled)));
 }
@@ -33,7 +33,7 @@ fn get_cancellable_completes_when_not_cancelled() {
     let result = table
         .query()
         .get_cancellable(bounds, &token)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let values: alloc::vec::Vec<i32> = result.into_iter().map(|(_, v)| v).collect();
 
@@ -59,7 +59,9 @@ fn cancelling_after_one_side_still_stops_the_query() {
         .merge(right.query(), crate::query::merge_policy::Sum);
 
     assert_eq!(
-        query.get_cancellable(bounds, &token).into_map(),
+        query
+            .get_cancellable(bounds, &token)
+            .collect::<Result<crate::SpatialIdMap<_>, _>>(),
         Err(Error::Query(QueryError::Cancelled))
     );
 }
@@ -69,9 +71,7 @@ fn run_unary_chain_checks_cancellation_between_ops() {
     let mut table = SpatialIdMap::<i32>::new();
     table.insert(SingleId::new(10, 0, 100, 100).unwrap(), 4);
     let bounds = [RangeId::new(10, 0, 100, 100).unwrap()];
-    let stream = table
-        .read_flex_ids(&bounds, &CancellationToken::new())
-        .unwrap();
+    let stream = table.read(&bounds, &CancellationToken::new()).unwrap();
 
     let a = crate::query::ops::unary::shift::Shift::new(10, 0, 1, 0).unwrap();
     let b = crate::query::ops::unary::shift::Shift::new(10, 0, 2, 0).unwrap();
@@ -80,7 +80,7 @@ fn run_unary_chain_checks_cancellation_between_ops() {
     let token = CancellationToken::new();
     token.cancel();
 
-    let res = run_unary_chain(&ops, stream, &token);
+    let res = Node::run_unary_chain(&ops, stream, &token);
     assert_eq!(res.err(), Some(Error::Query(QueryError::Cancelled)));
 }
 

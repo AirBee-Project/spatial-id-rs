@@ -1,4 +1,4 @@
-//! [`SpatialIdSet`](crate::collection::SpatialIdSet) や [`SpatialIdMap`](crate::collection::SpatialIdMap) などのデータを組み合わせて変換する [`Query`]。
+//! [`SpatialIdSet`](crate::collection::mem::SpatialIdSet) や [`SpatialIdMap`](crate::collection::mem::SpatialIdMap) などのデータを組み合わせて変換する [`Query`]。
 
 mod cancellation;
 mod execution;
@@ -11,55 +11,81 @@ pub use crate::error::QueryError;
 pub use cancellation::CancellationToken;
 pub use execution::{IntoTargets, QueryOutput};
 pub use ops::unary::falloff::FalloffPattern;
-pub use query_iter::QueryIter;
-pub(crate) use traits::{BinaryOperator, UnaryOperator};
-pub use traits::{SafeValue, Source};
+pub use query_iter::{QueryIter, QueryStream};
+pub(crate) use traits::{AsyncBox, BinaryOperator, DynSource, SyncBox, UnaryOperator};
+pub use traits::{ReadAsync, ReadMode, ReadSync, SafeValue, Source, SyncSource};
 
 use crate::Error;
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 
 /// 空間IDのデータを組み合わせて変換するクエリ。
-pub struct Query<V: SafeValue + 'static>(Node<V>);
+///
+/// `M` は評価の仕方を表す。[`ReadAsync`] の入力源を含むと `M` も [`ReadAsync`] になり、非同期でしか評価できない。
+pub struct Query<V: SafeValue + 'static, M: ReadMode = ReadSync>(Node<V>, PhantomData<fn() -> M>);
 
-enum Node<V: SafeValue + 'static> {
+/// 子の読み方は親の `M` に含まれるので、子は読み方を区別せずに持つ。
+pub(crate) enum Node<V: SafeValue + 'static> {
     /// 演算の起点
-    Source(Box<dyn Source<Value = V>>),
+    Source(Box<dyn DynSource<V>>),
 
     /// 連続した単項演算子
-    Unary(Vec<Box<dyn UnaryOperator<V>>>, Box<Query<V>>),
+    Unary(Vec<Box<dyn UnaryOperator<V>>>, Box<Node<V>>),
 
     /// 二項演算
-    Binary(Box<dyn BinaryOperator<V>>, Box<Query<V>>, Box<Query<V>>),
+    Binary(Box<dyn BinaryOperator<V>>, Box<Node<V>>, Box<Node<V>>),
 
     /// エラー状態を保持
     Error(Error),
 }
 
 // Queryの構築
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
+    fn new(node: Node<V>) -> Self {
+        Query(node, PhantomData)
+    }
+
     /// `self` を単項演算子で包む。
     pub(crate) fn wrap_unary<O>(self, op: O) -> Self
     where
         O: UnaryOperator<V> + 'static,
     {
-        match self {
-            Query(Node::Unary(mut ops, input)) => {
+        match self.0 {
+            Node::Unary(mut ops, input) => {
                 ops.push(Box::new(op));
-                Query(Node::Unary(ops, input))
+                Query::new(Node::Unary(ops, input))
             }
-            other => Query(Node::Unary(
+            other => Query::new(Node::Unary(
                 vec![Box::new(op) as Box<dyn UnaryOperator<V>>],
                 Box::new(other),
             )),
         }
     }
+
+    /// `self` と `other` を二項演算 `op` で組み合わせる。どちらかがエラー状態なら、そのエラーを返す。
+    pub(crate) fn wrap_binary<M2: ReadMode>(
+        self,
+        other: Query<V, M2>,
+        op: impl BinaryOperator<V> + 'static,
+    ) -> Query<V, M::Join<M2>> {
+        let node = match (self.0, other.0) {
+            (Node::Error(e), _) | (_, Node::Error(e)) => Node::Error(e),
+            (lhs, rhs) => Node::Binary(Box::new(op), Box::new(lhs), Box::new(rhs)),
+        };
+        Query::new(node)
+    }
 }
 
-/// [`Source`] を実装する型を、二項演算子の引数などで直接 [`Query`] として渡せるようにする。
-impl<V: SafeValue + 'static, S: Source<Value = V> + 'static> From<S> for Query<V> {
+impl<S: SyncSource + 'static> From<S> for Query<S::Value, ReadSync> {
     fn from(source: S) -> Self {
-        source.query()
+        Query::new(Node::Source(Box::new(SyncBox(source))))
+    }
+}
+
+impl<S: Source<Mode = ReadAsync> + 'static> From<S> for Query<S::Value, ReadAsync> {
+    fn from(source: S) -> Self {
+        Query::new(Node::Source(Box::new(AsyncBox(source))))
     }
 }

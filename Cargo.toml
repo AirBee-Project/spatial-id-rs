@@ -12,9 +12,11 @@ categories = ["science::geo", "data-structures", "no-std"]
 # docs/images は rustdoc が GitHub 上の画像を参照するため同梱しない（src/lib.rs の doc_image! を参照）
 exclude = [
     "/sample",
+    "/playground",
     "/docs/images",
     "/.github",
     "/.vscode",
+    "/.cargo",
     "/deny.toml",
     "/release-plz.toml",
     "/commitlint.config.mjs",
@@ -27,37 +29,64 @@ rustdoc-args = ["--cfg", "docsrs"]
 [workspace]
 members = [
     ".",
+    "playground",
 ]
 
 [workspace.package]
 edition = "2024"
-license = "MIT"
+license = "BSD-3-Clause-Clear"
 repository = "https://github.com/AirBee-Project/spatial-id-rs"
-rust-version = "1.88"
+rust-version = "1.95"
 
 [dependencies]
 # デフォルトで必要なもの
 hashbrown = "0.17.1"
+i_overlay = { version = "9.2.0", default-features = false, optional = true }
+i_triangle = { version = "0.51.0", default-features = false, optional = true }
 libm = "0.2.16"
 triomphe = { version = "0.1.17", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }
 
 # featuresで切り替え可能なもの
 rand = { version = "0.10.2", optional = true }
 rayon = { version = "1.10", optional = true }
-# geojson と quick-xml は std に依存するため、std feature のときだけ使う。
 geojson = { version = "1.0.0", default-features = false, optional = true }
 quick-xml = { version = "0.42", optional = true }
+compio = { version = "0.19.2", features = ["fs"], optional = true }
+flume = { version = "0.12", default-features = false, features = ["async"], optional = true }
+crc32c = { version = "0.6", optional = true }
+zerocopy = { version = "0.8", features = ["derive", "alloc"], optional = true }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"], optional = true }
 
 [features]
 default = ["std", "rayon", "temporal_id"]
-std = ["dep:geojson", "dep:quick-xml"]
-rayon = ["dep:rayon", "std"]
+std = []
+rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = ["dep:serde", "dep:serde_json"]
+unstable = ["dep:serde", "dep:serde_json", "dep:i_overlay", "dep:i_triangle"]
+disk = [
+    "std",
+    "unstable",
+    "dep:zerocopy",
+    "dep:compio",
+    "dep:flume",
+    "dep:crc32c",
+    "dep:libc",
+    "dep:windows-sys",
+]
+http = ["std", "unstable", "dep:zerocopy", "dep:crc32c", "dep:reqwest"]
+geojson = ["std", "unstable", "dep:geojson"]
+plateau = ["std", "unstable", "dep:quick-xml"]
 
 [dev-dependencies]
 rand = "0.10.1"
@@ -65,6 +94,7 @@ proptest = "1.11.0"
 rand_chacha = "0.10.0"
 insta = { version = "1", features = ["glob"] }
 criterion = { version = "0.8.2", features = ["html_reports"] }
+compio = { version = "0.19.2", features = ["fs", "macros"] }
 
 [profile.dev]
 debug = 0 
@@ -86,13 +116,6 @@ opt-level = 3
 
 [lib]
 bench = false
-
-# デモ用バイナリ。ファイル I/O を使うため std が要る。
-[[bin]]
-name = "spatial-id"
-path = "src/main.rs"
-required-features = ["std", "unstable"]
-
 
 [[bench]]
 name = "geometry_line"
@@ -220,6 +243,12 @@ name = "query_workflow_risk_diffusion"
 path = "benches/query/workflow/risk_diffusion.rs"
 harness = false
 required-features = ["rayon", "unstable"]
+
+[[bench]]
+name = "disk_insert"
+path = "benches/disk/insert.rs"
+harness = false
+required-features = ["disk"]
 
 [[example]]
 name = "map_json"

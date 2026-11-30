@@ -1,13 +1,21 @@
-//! 空間IDの集合 [`SpatialIdSet`] と、空間IDごとに値を持つマップ [`SpatialIdMap`]。
+//! 空間IDの集合 `SpatialIdSet` と、空間IDごとに値を持つマップ `SpatialIdMap`。
 
-mod core;
+#[cfg(feature = "disk")]
+pub mod disk;
+// 書き込み側は disk だけが使うので、http だけのときは使われない
+#[cfg(any(feature = "disk", feature = "http"))]
+#[cfg_attr(not(feature = "disk"), allow(dead_code))]
+mod format;
+#[cfg(feature = "http")]
+pub mod http;
+mod iter;
 #[cfg(feature = "unstable")]
-mod json;
-mod map;
-mod set;
+pub(crate) mod json;
+pub mod mem;
 pub(crate) mod time_reconstruct;
-mod traits;
 
-pub use self::core::IntoIter;
-pub use map::SpatialIdMap;
-pub use set::SpatialIdSet;
+pub use self::iter::{SpatialIdItem, SpatialIdIter};
+
+#[cfg(test)]
+#[allow(unused_imports)]
+pub(crate) use self::mem::set;

@@ -1,8 +1,8 @@
 //! 地理空間データのフォーマット。
 
-#[cfg(all(feature = "std", feature = "unstable"))]
+#[cfg(feature = "geojson")]
 mod geojson;
-#[cfg(all(feature = "std", feature = "unstable"))]
+#[cfg(feature = "plateau")]
 pub mod plateau;
 #[cfg(feature = "unstable")]
 pub(crate) mod regionmesh;
