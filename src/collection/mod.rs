@@ -1,13 +1,17 @@
-//! 空間IDの集合 [`SpatialIdSet`] と、空間IDごとに値を持つマップ [`SpatialIdMap`]。
+//! 空間IDの集合 `SpatialIdSet` と、空間IDごとに値を持つマップ `SpatialIdMap`。
 
-mod core;
+#[cfg(feature = "disk")]
+pub mod disk;
+#[cfg(feature = "disk")]
+mod format;
+mod iter;
 #[cfg(feature = "unstable")]
-mod json;
-mod map;
-mod set;
+pub(crate) mod json;
+pub mod mem;
 pub(crate) mod time_reconstruct;
-mod traits;
 
-pub use self::core::IntoIter;
-pub use map::SpatialIdMap;
-pub use set::SpatialIdSet;
+pub use self::iter::{FlexEntry, IdIter};
+
+#[cfg(test)]
+#[allow(unused_imports)]
+pub(crate) use self::mem::set;

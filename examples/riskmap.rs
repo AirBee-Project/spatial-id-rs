@@ -4,7 +4,7 @@
 //! cargo run --release --example riskmap --features unstable
 //! ```
 
-use spatial_id::collection::SpatialIdMap;
+use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::query::merge_policy::{Average, Max};
 use spatial_id::query::{FalloffPattern, Source};
 use std::fs;
@@ -33,9 +33,9 @@ fn main() {
     let risk = bldg_risk
         .merge(tran_risk, Max)
         .zoom_out(23, Average)
-        .filter_in(0..100)
+        .filter_values(|v| (0..100).contains(v))
         .get(..)
-        .into_map()
+        .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
         .unwrap();
 
     fs::write("riskmap.json", serde_json::to_string(&risk).unwrap()).unwrap();

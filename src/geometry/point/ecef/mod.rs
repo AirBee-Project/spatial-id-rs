@@ -30,7 +30,7 @@ const MAX_R2: f64 = (WGS84_B + Coordinate::ALT_ABS_MAX) * (WGS84_B + Coordinate:
 impl Ecef {
     /// 指定された XYZ 成分から [`Ecef`] を生成する。
     ///
-    /// 空間 ID で扱える範囲（緯度 ±85.0511°、高度 ±33,554,432 m）の外にある点を
+    /// 空間IDで扱える範囲（緯度 ±85.0511°、高度 ±33,554,432 m）の外にある点を
     /// 指定した場合は [`Error`] を返す。
     ///
     /// # Examples
@@ -67,7 +67,7 @@ impl Ecef {
     /// 値の妥当性検証を行わずに [`Ecef`] を生成する。
     ///
     /// この関数は緯度・経度・高度に対する範囲チェックを一切行わない。
-    /// 呼び出し側は、渡す値が空間 ID 上で扱える有効な範囲に収まっていることを
+    /// 呼び出し側は、渡す値が空間ID上で扱える有効な範囲に収まっていることを
     /// 保証する責任を負う。
     ///
     /// # Safety
@@ -231,6 +231,7 @@ impl Ecef {
 
     /// 指定された軸インデックス (0=x, 1=y, 2=z) の成分を返す。
     /// 投影計算などで軸を動的に扱いたい場合に有用。
+    #[cfg(feature = "geojson")]
     pub(crate) fn get_component(&self, index: usize) -> f64 {
         match index {
             0 => self.x,
@@ -240,6 +241,7 @@ impl Ecef {
     }
 
     /// 指定された2つの軸（u, v）に基づいて 2D 平面に投影した座標を返す。
+    #[cfg(feature = "geojson")]
     pub(crate) fn project_2d(&self, u_axis: usize, v_axis: usize) -> (f64, f64) {
         (self.get_component(u_axis), self.get_component(v_axis))
     }

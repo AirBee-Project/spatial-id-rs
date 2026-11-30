@@ -1,6 +1,6 @@
 # メソッド命名規則
 
-空間 ID は空間 3 軸（F / X / Y）と時間（T）を持つ。`temporal_id` feature が有効なとき、名前だけでは「空間だけの操作」「時間だけの操作」「時空間の操作」を区別できないため、接頭辞で明示する。
+空間IDは空間 3 軸（F / X / Y）と時間（T）を持つ。`temporal_id` feature が有効なとき、名前だけでは「空間だけの操作」「時間だけの操作」「時空間の操作」を区別できないため、接頭辞で明示する。
 
 ## 1. `spatial_` 接頭辞
 
@@ -30,3 +30,10 @@
 | 付けない | `contains`, `intersects`, `single_ids`, `seconds_range`, `t_index` |
 
 接頭辞の直後に動詞・述語を置く（`spatial_is_face_neighbor`, `time_is_whole`）。
+
+## 4. `_epsilon` 接尾辞
+
+許容誤差（`Epsilon`）を指定するバリエーションには、元のメソッド名の末尾に `_epsilon` を付ける。デフォルト許容誤差（`Epsilon::DEFAULT`）を使う基本メソッドと対にする。
+
+- コンストラクタは `new` と `new_epsilon` の対にする（`Polygon::new` / `Polygon::new_epsilon`、`Solid::new` / `Solid::new_epsilon`）。
+- 比較などその他の操作でも同様に `_epsilon` を付ける（`Point::eq_epsilon`）。

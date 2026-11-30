@@ -4,7 +4,7 @@
 //! - `sequential`: `insert` を1件ずつ
 //! - `parallel`  : `par_iter().collect()`（[`FromParallelIterator`]）
 //!
-//! 並列構築は空間ソート→チャンク部分木化→union簡約で、規模が大きいほど効く。
+//! 並列構築は空間ソート→チャンク部分木化→union簡約で行い、要素数が多いほど高速化の効果が大きくなる。
 //! パターンは systematic_* ベンチと共通の `patterns.rs` を使う。
 
 #[path = "patterns.rs"]
@@ -14,7 +14,7 @@ mod patterns;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use patterns::{PATTERNS, Z, build_set};
 use rayon::prelude::*;
-use spatial_id::collection::SpatialIdSet;
+use spatial_id::collection::mem::SpatialIdSet;
 use std::hint::black_box;
 
 const COUNTS: &[usize] = &[10_000, 100_000, 500_000];

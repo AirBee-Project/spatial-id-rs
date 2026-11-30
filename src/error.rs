@@ -5,6 +5,7 @@ use core::{error, fmt};
 
 /// 本クレートで発生し得るエラーを表す最上位の型。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Error {
     /// 空間IDまわりのエラー。
     SpatialId(SpatialIdError),
@@ -14,10 +15,37 @@ pub enum Error {
 
     /// クエリまわりのエラー。
     Query(QueryError),
+
+    /// ディスクI/Oまわりのエラー。
+    #[cfg(feature = "disk")]
+    Storage(StorageError),
+}
+
+/// ディスク関連で発生するエラー。
+#[cfg(feature = "disk")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StorageError {
+    /// I/O エラー。`kind` で原因の種類を見分けられる。
+    Io {
+        kind: std::io::ErrorKind,
+        message: String,
+    },
+    /// ファイルの中身が想定した形式になっていない（チェックサム不一致や不正データ）。
+    Corrupt,
+    /// ディスク I/O を担うスレッドが止まっていて、要求を処理できない。
+    WorkerStopped,
+    /// ファイルを作ったときの値の型が、開こうとした型と合わない。
+    Incompatible,
+    /// ほかのハンドルがファイルを開いていて、排他ロックを取れない。同じプロセスの中で同じファイルを2回開いた場合も含む。
+    Locked,
+    /// 値のバイト列が、[`SpatialIdMap::MAX_VALUE_LEN`](crate::collection::disk::SpatialIdMap::MAX_VALUE_LEN) を超えている。
+    ValueTooLarge,
 }
 
 /// クエリ関連で発生するエラー。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum QueryError {
     /// クエリ演算子のパラメータが不正であることを示す。
     InvalidParameter(&'static str),
@@ -25,12 +53,16 @@ pub enum QueryError {
     /// [`Source`](crate::Source) 実装側で発生した読み取りエラー。
     SourceRead(String),
 
+    /// [`Query::try_filter_map`](crate::query::Query::try_filter_map) などの変換処理で発生したエラー。
+    Transform(String),
+
     /// [`CancellationToken`](crate::CancellationToken) によりキャンセルされた。
     Cancelled,
 }
 
 /// Geometry 関連で発生するエラー。
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum GeometryError {
     /// 緯度が有効範囲外であることを表す。
     LatitudeOutOfRange { latitude: f64 },
@@ -68,12 +100,25 @@ pub enum GeometryError {
     /// GeoJSON の Position の要素数が足りないことを示す。経度と緯度の 2 要素が必要。
     PositionTooShort { len: usize },
 
+    /// Polygon のリングを構成する頂点が 3 未満であることを示す。
+    PolygonTooFewVertices { count: usize },
+
+    /// Polygon の面積が 0（または許容誤差以下）であることを示す。
+    PolygonZeroArea,
+
+    /// Polygon のリングが自己交差していることを示す。
+    PolygonSelfIntersecting,
+
     /// GeoJSON の Polygon の穴が外周の内側に収まっていないことを示す。`index` は内周リングの位置（0 始まり）。
     HoleOutsideExterior { index: usize },
+
+    /// 複数の Polygon を扱う操作で、基準の Polygon と同一平面上にない要素があることを示す。`index` は入力配列内の位置（0 始まり）。
+    PolygonNotCoplanar { index: usize },
 }
 
 /// [`SpatialId`](crate::SpatialId) 関連で発生するエラー。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpatialIdError {
     /// ズームレベルが有効範囲（0..=30）外であることを示す。
     ZOutOfRange { z: u8 },
@@ -98,7 +143,7 @@ pub enum SpatialIdError {
 
     /// 時間間隔 `i` に 0 を指定した場合のエラー。
     TIntervalError { i: u64 },
-    /// 文字列表現を空間 ID として解釈できないことを示す。
+    /// 文字列表現を空間IDとして解釈できないことを示す。
     ParseSpatialIdFormat { kind: &'static str, input: String },
 
     /// 祖先として渡された ID が、対象の ID を包含していないことを示す。
@@ -123,6 +168,23 @@ impl From<QueryError> for Error {
     }
 }
 
+#[cfg(feature = "disk")]
+impl From<StorageError> for Error {
+    fn from(value: StorageError) -> Self {
+        Self::Storage(value)
+    }
+}
+
+#[cfg(feature = "disk")]
+impl From<std::io::Error> for StorageError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io {
+            kind: err.kind(),
+            message: alloc::format!("{err}"),
+        }
+    }
+}
+
 /// 時間 API は `interval` を `impl TryInto<Interval>` で受けるため、`Error: From<変換エラー>`
 /// を要求する。[`Interval`](crate::Interval) をそのまま渡した場合の変換は恒等（失敗しない）で
 /// エラー型が [`Infallible`](core::convert::Infallible) になるので、その分の橋渡しを用意する。
@@ -139,6 +201,8 @@ impl fmt::Display for Error {
             Error::SpatialId(inner) => inner.fmt(f),
             Error::Geometry(inner) => inner.fmt(f),
             Error::Query(inner) => inner.fmt(f),
+            #[cfg(feature = "disk")]
+            Error::Storage(inner) => inner.fmt(f),
         }
     }
 }
@@ -148,6 +212,7 @@ impl fmt::Display for QueryError {
         match self {
             QueryError::InvalidParameter(what) => write!(f, "invalid query parameter: {what}"),
             QueryError::SourceRead(msg) => write!(f, "source read failed: {msg}"),
+            QueryError::Transform(msg) => write!(f, "query transform failed: {msg}"),
             QueryError::Cancelled => write!(f, "query execution was cancelled"),
         }
     }
@@ -228,8 +293,28 @@ impl fmt::Display for GeometryError {
                     len
                 )
             }
+            GeometryError::PolygonTooFewVertices { count } => {
+                write!(
+                    f,
+                    "Polygon ring requires at least 3 distinct vertices, got {}",
+                    count
+                )
+            }
+            GeometryError::PolygonZeroArea => {
+                write!(f, "Polygon has zero area")
+            }
+            GeometryError::PolygonSelfIntersecting => {
+                write!(f, "Polygon ring is self-intersecting")
+            }
             GeometryError::HoleOutsideExterior { index } => {
                 write!(f, "Polygon hole {} is not inside the exterior ring", index)
+            }
+            GeometryError::PolygonNotCoplanar { index } => {
+                write!(
+                    f,
+                    "Polygon at index {} is not coplanar with the base polygon",
+                    index
+                )
             }
         }
     }
@@ -292,6 +377,20 @@ impl fmt::Display for SpatialIdError {
     }
 }
 
+#[cfg(feature = "disk")]
+impl fmt::Display for StorageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            StorageError::Io { message, .. } => write!(f, "I/O error: {message}"),
+            StorageError::Corrupt => write!(f, "corrupt file"),
+            StorageError::WorkerStopped => write!(f, "disk I/O worker stopped"),
+            StorageError::Incompatible => write!(f, "incompatible value type"),
+            StorageError::Locked => write!(f, "file is locked by another handle"),
+            StorageError::ValueTooLarge => write!(f, "value is too large"),
+        }
+    }
+}
+
 impl error::Error for Error {}
 
 impl error::Error for GeometryError {}
@@ -299,3 +398,6 @@ impl error::Error for GeometryError {}
 impl error::Error for SpatialIdError {}
 
 impl error::Error for QueryError {}
+
+#[cfg(feature = "disk")]
+impl error::Error for StorageError {}

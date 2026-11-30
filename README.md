@@ -1,4 +1,4 @@
-# spatial-id
+# spatial-id-rs
 
 時空間IDを扱う Rust ライブラリです。
 仕様は [4次元時空間情報基盤 ガイドライン（IPA）](https://www.ipa.go.jp/digital/architecture/guidelines/4dspatio-temporal-guideline.html)に準拠しています。
@@ -7,7 +7,7 @@
 
 ### 空間ID・時空間IDの型定義
 
-- `SingleId`: 1つの空間ID（例: `25/0/29800549/13205107`）
+- `SingleId`: 標準空間ID（例: `25/0/29800549/13205107`）
 - `RangeId`: 各次元を範囲で指定した空間IDのまとまり（例: `24/0:3/14900274:14900277/6602553:6602555`）
 - `SpatialIdSet`: 空間IDの集合
 - `SpatialIdMap<V>`: 空間IDごとに値を持つマップ
@@ -73,9 +73,9 @@ let bldg_risk = bldg
 let risk = bldg_risk
     .merge(tran_risk, Max)
     .zoom_out(23, Average)
-    .filter_in(0..100)
+    .filter_values(|v| (0..100).contains(v))
     .get(..)
-    .into_map()?;
+    .collect::<Result<SpatialIdMap<_>, _>>()?;
 ```
 
 サンプルデータ（`sample/riskmap/`）で実際に動かせます。結果は `riskmap.json` に出力されます。
@@ -95,8 +95,21 @@ cargo run --release --example riskmap --features unstable
 spatial-id = "0.1"
 ```
 
-- `std`（デフォルト）: 標準ライブラリを使う。GeoJSON からの変換に必要
+- `std`（デフォルト）: 標準ライブラリを使う
 - `rayon`（デフォルト）: 並列実行
 - `temporal_id`（デフォルト）: 時空間ID。無効にすると空間IDのみ
 - `unstable`: JSON 入出力など、破壊的変更があり得る API
 - `random`: ランダムな空間IDの生成
+- `geojson`: GeoJSON からの変換（`std` と `unstable` も有効になる）
+- `disk`: ディスク永続化コレクション（`std` と `unstable` も有効になる）
+
+## ライセンスと特許
+
+本ソフトウェアは [The Clear BSD License](LICENSE)（`BSD-3-Clause-Clear`）で提供しています。
+このライセンスは特許権の実施を許諾しません。
+
+本ソフトウェアには、国立大学法人筑波大学が特許出願している技術（特願2026-069551）が含まれています。
+製品やサービスでの利用など、技術を実施する場合には別途許諾が必要となる場合があります。
+詳細は [PATENTS](PATENTS) を、お問い合わせは学生団体AirBeeの[問い合わせフォーム](https://forms.gle/5yP7y213qbUqd989A)をご利用ください。
+
+v0.1.1 以前の版は MIT License で配布されています。

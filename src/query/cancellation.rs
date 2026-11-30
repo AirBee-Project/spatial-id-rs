@@ -39,6 +39,11 @@ impl CancellationToken {
         }
     }
 
+    #[inline]
+    pub(crate) fn is_never(&self) -> bool {
+        matches!(self.0, Inner::Never)
+    }
+
     pub fn is_cancelled(&self) -> bool {
         match &self.0 {
             Inner::Never => false,
@@ -57,6 +62,19 @@ impl CancellationToken {
             Err(Error::Query(QueryError::Cancelled))
         } else {
             Ok(())
+        }
+    }
+
+    /// 列の要素に掛ける関数を返す。[`check_amortized`](Self::check_amortized) で間引いてキャンセルを確かめ、
+    /// キャンセルされていれば要素の代わりに [`QueryError::Cancelled`] を返す。
+    pub(crate) fn checker<T>(
+        &self,
+    ) -> impl FnMut(Result<T, Error>) -> Result<T, Error> + Send + use<T> {
+        let token = self.clone();
+        let mut counter = 0u32;
+        move |item| {
+            token.check_amortized(&mut counter)?;
+            item
         }
     }
 }
