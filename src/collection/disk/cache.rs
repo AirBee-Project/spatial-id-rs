@@ -15,13 +15,15 @@ pub(crate) struct PageCache {
     recency: BTreeMap<u64, PageId>,
     /// 次に使う時刻。使うたびに増やす。
     clock: u64,
-    /// まだファイルに書いていないページ。書くか捨てるまで、上限を超えても追い出さない。
+    /// まだファイルに書いていないページ。書くか捨てるまで、[`CAPACITY`](Self::CAPACITY) を超えても追い出さない。
     staged: HashMap<PageId, Box<Page>>,
 }
 
 impl PageCache {
     /// 残すページ数の上限（16 MiB）。
     const CAPACITY: usize = 4096;
+    /// 預かるページ数の上限（64 MiB）。
+    const STAGED_CAPACITY: usize = 16384;
 
     /// `id` のページの写し。書いたページなら最近使ったものにする。
     pub(crate) fn get(&mut self, id: PageId) -> Option<Box<Page>> {
@@ -59,6 +61,11 @@ impl PageCache {
     /// 預かっている `id` のページ。
     pub(crate) fn staged(&self, id: PageId) -> Option<&Page> {
         self.staged.get(&id).map(|page| &**page)
+    }
+
+    /// 預かっているページが上限に達したか。
+    pub(crate) fn is_staged_full(&self) -> bool {
+        self.staged.len() >= Self::STAGED_CAPACITY
     }
 
     /// 預かっているページをすべて捨てる。

@@ -18,6 +18,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         self.file
             .truncate(meta_page_count + pages.len() as u64)
             .await?;
+        self.committed_len = self.file.len();
         Ok(())
     }
 
