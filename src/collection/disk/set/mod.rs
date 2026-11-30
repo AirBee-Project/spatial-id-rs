@@ -1,4 +1,4 @@
-use crate::collection::{SpatialIdIter, disk::IoStats, disk::core::FlexTreeCore};
+use crate::collection::{SpatialIdIter, disk::IoStats, disk::core::FlexTreeCore, mem};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::FusedIterator;
 use std::path::Path;
@@ -112,6 +112,13 @@ impl SpatialIdSet {
     /// 集合の内部の空間IDをすべて削除する。永続化するには [`commit`](Self::commit) を呼ぶ。
     pub fn clear(&mut self) {
         self.inner.clear();
+    }
+
+    /// 集合の空間IDをすべて `set` の空間IDに置き換える。永続化するには [`commit`](Self::commit) を呼ぶ。
+    ///
+    /// 木をメモリ上で組んでからまとめてページに分けるので、同じ空間IDを1件ずつ [`insert`](Self::insert) するより速い。
+    pub async fn copy_from(&mut self, set: &mem::SpatialIdSet) -> Result<(), Error> {
+        self.inner.replace(set.inner.to_disk_roots()?).await
     }
 
     /// 集合が空かどうかを判定する。

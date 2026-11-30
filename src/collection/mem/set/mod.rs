@@ -21,7 +21,7 @@ mod tests;
 /// - 空間ごとに値を持たせたい場合は [`SpatialIdMap`](crate::SpatialIdMap) を使用する。
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct SpatialIdSet {
-    pub(in crate::collection::mem) inner: FlexTreeCore<()>,
+    pub(crate) inner: FlexTreeCore<()>,
 }
 
 impl SpatialIdSet {

@@ -25,7 +25,7 @@ use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpatialIdMap<V> {
-    pub(in crate::collection::mem) inner: FlexTreeCore<V>,
+    pub(crate) inner: FlexTreeCore<V>,
 }
 
 impl<V> Default for SpatialIdMap<V> {

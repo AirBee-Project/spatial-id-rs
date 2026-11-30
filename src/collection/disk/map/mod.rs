@@ -1,6 +1,6 @@
-use crate::collection::SpatialIdIter;
 use crate::collection::disk::{IoStats, core::FlexTreeCore, core::Iter};
 use crate::collection::format::{DiskValue, EncodedValue};
+use crate::collection::{SpatialIdIter, mem};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
 use core::iter::FusedIterator;
@@ -138,6 +138,13 @@ impl<V: DiskValue> SpatialIdMap<V> {
     /// マップのすべての値を削除する。永続化するには [`commit`](Self::commit) を呼ぶ。
     pub fn clear(&mut self) {
         self.inner.clear();
+    }
+
+    /// マップのすべての値を `map` の値に置き換える。永続化するには [`commit`](Self::commit) を呼ぶ。
+    ///
+    /// 木をメモリ上で組んでからまとめてページに分けるので、同じ値を1件ずつ [`insert`](Self::insert) するより速い。
+    pub async fn copy_from(&mut self, map: &mem::SpatialIdMap<V>) -> Result<(), Error> {
+        self.inner.replace(map.inner.to_disk_roots()?).await
     }
 }
 

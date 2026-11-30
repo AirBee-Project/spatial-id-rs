@@ -379,8 +379,19 @@ impl<V: DiskValue> FlexTreeCore<V> {
             }
         }
         self.roots = roots;
-        // 預けたページの書き出しは、新しいルートを roots に入れてからにする。
-        // 入れる前に辿ると、編集中のページに辿り着けずに捨ててしまう
+        self.flush_if_full().await
+    }
+
+    /// 全ての値を、ルートが `roots`（[`FlexId::ROOTS`] の順）の木の値に置き換える。永続化するには [`commit`](Self::commit) を呼ぶ。
+    pub async fn replace(&mut self, roots: [Option<Node>; 2]) -> Result<(), Error> {
+        self.roots = roots.map(|root| root.map(|node| self.store(node)));
+        Ok(self.flush_if_full().await?)
+    }
+
+    /// 預けたページが上限に達していれば、今のルートから辿れるものを書き出し、残りを捨てる。
+    ///
+    /// 新しいルートを [`roots`](Self::roots) に入れてから呼ぶ。入れる前に辿ると、編集中のページに辿り着けずに捨ててしまう。
+    async fn flush_if_full(&self) -> Result<(), StorageError> {
         if self.file.is_staged_full() {
             self.file.flush(&self.staged_pages_in_use().await?).await?;
         }
