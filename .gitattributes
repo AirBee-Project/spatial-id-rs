@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# テストデータは PR の差分で折りたたむ
+sample/plateau/** linguist-generated=true
+**/snapshots/*.snap linguist-generated=true
