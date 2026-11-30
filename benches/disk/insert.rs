@@ -1,6 +1,6 @@
 //! `disk::SpatialIdMap::insert` のベンチマーク。
 //!
-//! 時間は criterion で測る。1件あたりのページの読み書きと往復の回数、compact する前と後のファイルの大きさは標準エラーに出す。
+//! 時間は criterion で測る。1件あたりの、読んだページ・キャッシュから返したページ・書いたページの数と往復の回数、compact する前と後のファイルの大きさは標準エラーに出す。
 
 use compio::runtime::Runtime;
 use criterion::{
@@ -89,9 +89,10 @@ async fn compact_and_report(
     let per = |from: u64, to: u64| (to - from) as f64 / inserts as f64;
     let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
     eprintln!(
-        "[disk insert] {label}: per insert: reads {:.2} pages, writes {:.2} pages, round trips {:.2}; \
-         file {:.1} MiB (compact: {:.1} MiB)",
+        "[disk insert] {label}: per insert: reads {:.2} pages, cache hits {:.2} pages, \
+         writes {:.2} pages, round trips {:.2}; file {:.1} MiB (compact: {:.1} MiB)",
         per(before.page_reads, after.page_reads),
+        per(before.cache_hits, after.cache_hits),
         per(before.page_writes, after.page_writes),
         per(before.round_trips, after.round_trips),
         mib(file_size),

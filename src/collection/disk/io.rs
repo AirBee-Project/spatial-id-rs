@@ -1,9 +1,11 @@
+use super::cache::PageCache;
 use crate::collection::format::{Page, PageId};
 use crate::error::StorageError;
 use alloc::{boxed::Box, vec::Vec};
 use compio::{buf::IoBuf, buf::IoBufMut, buf::SetLen, io::AsyncReadAt, io::AsyncWriteAtExt};
 use compio::{fs::File, fs::OpenOptions, runtime::Runtime};
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{io, mem::MaybeUninit, path::Path, thread};
 
 /// ファイルへの I/O の累計。
@@ -12,8 +14,10 @@ use std::{io, mem::MaybeUninit, path::Path, thread};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct IoStats {
-    /// 読んだページ数。
+    /// ファイルから読んだページ数。キャッシュから返したページは数えない。
     pub page_reads: u64,
+    /// ファイルを読まずにキャッシュから返したページ数。
+    pub cache_hits: u64,
     /// 書いたページ数。
     pub page_writes: u64,
     /// 書いたページを永続化した回数。
@@ -43,6 +47,7 @@ impl SetLen for Page {
 /// ページ単位で読み書きするファイル。
 ///
 /// I/O は専用スレッドで動く compio ランタイム（io_uring / IOCP）が担うため、呼び出し側の非同期ランタイムは問わない。
+/// `O_DIRECT` で開いて OS のページキャッシュを通さない代わりに、読み書きしたページを [`PageCache`] に残す。
 #[derive(Debug)]
 pub(crate) struct PagedFile {
     requests: flume::Sender<Request>,
@@ -51,8 +56,11 @@ pub(crate) struct PagedFile {
     len: u64,
     /// 専用スレッド。drop で終わるのを待つために持ち、待ったら [`None`] にする。
     worker: Option<thread::JoinHandle<()>>,
+    // 読み出しは &self なので、マップと集合を Sync に保ったまま書き換えられるよう Mutex に入れる
+    cache: Mutex<PageCache>,
     // 読み書きは &self で数えるが、Cell にするとマップと集合が Sync でなくなるので原子的に数える
     page_reads: AtomicU64,
+    cache_hits: AtomicU64,
     page_writes: AtomicU64,
     syncs: AtomicU64,
     round_trips: AtomicU64,
@@ -81,7 +89,9 @@ impl PagedFile {
             requests,
             len,
             worker: Some(worker),
+            cache: Mutex::default(),
             page_reads: AtomicU64::new(0),
+            cache_hits: AtomicU64::new(0),
             page_writes: AtomicU64::new(0),
             syncs: AtomicU64::new(0),
             round_trips: AtomicU64::new(0),
@@ -95,6 +105,7 @@ impl PagedFile {
     pub(crate) fn stats(&self) -> IoStats {
         IoStats {
             page_reads: self.page_reads.load(Relaxed),
+            cache_hits: self.cache_hits.load(Relaxed),
             page_writes: self.page_writes.load(Relaxed),
             syncs: self.syncs.load(Relaxed),
             round_trips: self.round_trips.load(Relaxed),
@@ -115,50 +126,85 @@ impl PagedFile {
 
     /// `id` が示すページを読み出す。
     pub(crate) async fn read(&self, id: PageId) -> Result<Box<Page>, StorageError> {
-        if id.0 >= self.len {
-            return Err(StorageError::Corrupt);
-        }
-        self.page_reads.fetch_add(1, Relaxed);
-        self.call(|reply| Request::Read { id, reply }).await
+        let mut pages = self.read_many(&[id]).await?;
+        Ok(pages.pop().expect("1ページを求めたので1ページ返る"))
     }
 
     /// `ids` が示すページを、`ids` の順に読み出す。
     ///
-    /// 要求をすべて送ってから応答を待つので、各ページの読み込みは並行に進む。
+    /// キャッシュにないページの要求をすべて送ってから応答を待つので、各ページの読み込みは並行に進む。
     pub(crate) async fn read_many(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, StorageError> {
-        let mut pages = Vec::with_capacity(ids.len());
-        for response in self.send_reads(ids)? {
-            pages.push(Self::receive(response).await?);
+        let (mut pages, responses) = self.send_reads(ids)?;
+        let misses = ids
+            .iter()
+            .zip(&mut pages)
+            .filter(|(_, page)| page.is_none());
+        for ((&id, page), response) in misses.zip(responses) {
+            *page = Some(self.remember(id, Self::receive(response).await?));
         }
-        Ok(pages)
+        Ok(pages.into_iter().flatten().collect())
     }
 
     /// [`read_many`](Self::read_many) と同じだが、応答を待つ間は呼び出したスレッドを止める。
     pub(crate) fn read_many_sync(&self, ids: &[PageId]) -> Result<Vec<Box<Page>>, StorageError> {
-        self.send_reads(ids)?
-            .into_iter()
-            .map(|response| Ok(response.recv().map_err(|_| StorageError::WorkerStopped)??))
-            .collect()
+        let (mut pages, responses) = self.send_reads(ids)?;
+        let misses = ids
+            .iter()
+            .zip(&mut pages)
+            .filter(|(_, page)| page.is_none());
+        for ((&id, page), response) in misses.zip(responses) {
+            let read = response.recv().map_err(|_| StorageError::WorkerStopped)??;
+            *page = Some(self.remember(id, read));
+        }
+        Ok(pages.into_iter().flatten().collect())
     }
 
-    /// `ids` が示すページの読み込みをすべて専用スレッドへ送り、応答を待つ受け口を `ids` の順に返す。
-    fn send_reads(&self, ids: &[PageId]) -> Result<Vec<Response<Box<Page>>>, StorageError> {
+    /// `ids` が示すページをキャッシュから `ids` の順に取り出し、キャッシュにないページは [`None`] にして返す。
+    /// [`None`] のページの読み込みは専用スレッドへ送り、応答を待つ受け口を同じ順に添える。
+    fn send_reads(&self, ids: &[PageId]) -> Result<CachedOrPending, StorageError> {
         if ids.iter().any(|id| id.0 >= self.len) {
             return Err(StorageError::Corrupt);
         }
-        // 呼び出し側は送ったすべての応答を待つので、まとめて1回の往復と数える
-        self.page_reads.fetch_add(ids.len() as u64, Relaxed);
-        self.round_trips.fetch_add(1, Relaxed);
-        ids.iter()
-            .map(|&id| self.send(|reply| Request::Read { id, reply }))
-            .collect()
+        let cached: Vec<_> = {
+            let mut cache = self.cache();
+            ids.iter().map(|&id| cache.get(id)).collect()
+        };
+        let misses: Vec<_> = ids
+            .iter()
+            .zip(&cached)
+            .filter(|(_, page)| page.is_none())
+            .map(|(&id, _)| id)
+            .collect();
+        self.cache_hits
+            .fetch_add((ids.len() - misses.len()) as u64, Relaxed);
+        if !misses.is_empty() {
+            // 呼び出し側は送ったすべての応答を待つので、まとめて1回の往復と数える
+            self.page_reads.fetch_add(misses.len() as u64, Relaxed);
+            self.round_trips.fetch_add(1, Relaxed);
+        }
+        let responses = misses
+            .into_iter()
+            .map(|id| self.send(|reply| Request::Read { id, reply }))
+            .collect::<Result<_, _>>()?;
+        Ok((cached, responses))
+    }
+
+    /// ファイルから読んだ `id` のページをキャッシュに写して返す。
+    fn remember(&self, id: PageId, page: Box<Page>) -> Box<Page> {
+        self.cache().insert(id, page.clone());
+        page
     }
 
     /// 割り当て済みの `id` が示すページに書く。ファイルの末尾より先なら、ファイルを伸ばす。
     pub(crate) async fn write(&self, id: PageId, page: Box<Page>) -> Result<(), StorageError> {
         debug_assert!(id.0 < self.len);
         self.page_writes.fetch_add(1, Relaxed);
-        self.call(|reply| Request::Write { id, page, reply }).await
+        let written = page.clone();
+        self.call(|reply| Request::Write { id, page, reply })
+            .await?;
+        // 書けなかったページを残すと、ファイルとは違う中身を読み出してしまうので、書けてから残す
+        self.cache().insert(id, written);
+        Ok(())
     }
 
     /// ファイルを先頭の `len` ページに切り詰める。
@@ -166,8 +212,14 @@ impl PagedFile {
     /// 切り詰めは永続化を待たない。落ちて切り詰めが消えても、残るのはどこからも辿られないページだけになる。
     pub(crate) async fn truncate(&mut self, len: u64) -> Result<(), StorageError> {
         self.call(|reply| Request::Truncate { len, reply }).await?;
+        self.cache().truncate(len);
         self.len = len;
         Ok(())
+    }
+
+    fn cache(&self) -> MutexGuard<'_, PageCache> {
+        // 残すのはファイルに書けたか読めたページだけで、操作の途中で panic しても違う中身は残らないので、毒されていても使い続ける
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// ここまでに書いたページを永続化する。
@@ -344,6 +396,8 @@ impl Drop for PagedFile {
 
 type Reply<T> = flume::Sender<io::Result<T>>;
 type Response<T> = flume::Receiver<io::Result<T>>;
+/// [`PagedFile::send_reads`] が返す、キャッシュから取り出したページと、なかったページの応答の受け口。
+type CachedOrPending = (Vec<Option<Box<Page>>>, Vec<Response<Box<Page>>>);
 
 enum Request {
     Read {
