@@ -2,7 +2,7 @@
 
 #[cfg(feature = "geojson")]
 mod geojson;
-#[cfg(feature = "plateau")]
+#[cfg(feature = "unstable")]
 pub mod plateau;
 #[cfg(feature = "unstable")]
 pub(crate) mod regionmesh;

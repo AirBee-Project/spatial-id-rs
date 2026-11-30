@@ -73,7 +73,13 @@ rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = ["dep:serde", "dep:serde_json", "dep:i_overlay", "dep:i_triangle"]
+unstable = [
+    "dep:serde",
+    "dep:serde_json",
+    "dep:i_overlay",
+    "dep:i_triangle",
+    "dep:xmlparser",
+]
 disk = [
     "std",
     "unstable",
@@ -86,7 +92,6 @@ disk = [
 ]
 http = ["std", "unstable", "dep:zerocopy", "dep:crc32c", "dep:reqwest"]
 geojson = ["std", "unstable", "dep:geojson"]
-plateau = ["unstable", "dep:xmlparser"]
 
 [dev-dependencies]
 rand = "0.10.1"

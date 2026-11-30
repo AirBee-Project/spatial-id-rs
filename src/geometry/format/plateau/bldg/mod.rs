@@ -20,7 +20,7 @@
 //! let commercial = usages.filter_values(&[Some(BldgUsage::Commercial)].into());
 //! ```
 
-#[cfg(test)]
+#[cfg(all(test, feature = "std"))]
 mod sample_test;
 #[cfg(test)]
 mod test;

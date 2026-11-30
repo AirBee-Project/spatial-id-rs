@@ -21,7 +21,7 @@
 //!     .unwrap();
 //! ```
 
-#[cfg(test)]
+#[cfg(all(test, feature = "std"))]
 mod sample_test;
 #[cfg(test)]
 pub(super) mod test;
