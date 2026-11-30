@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use crate::{
     Coordinate, CoverRangeIds, CoverSingleIds, Error, GeometryError, Point, RangeId, SingleId,
-    SpatialIdMap,
+    SpatialIdMap, ZoomLevel,
 };
 
 #[cfg(test)]
@@ -61,20 +61,66 @@ impl Dem {
         })
     }
 
-    /// 西から `col` 本目と北から `row` 本目の標高 `alt` の `SingleId`。
-    fn single_id_from_row_col(
-        &self,
-        col: usize,
-        row: usize,
-        alt: f64,
-        z: u8,
-    ) -> Result<SingleId, Error> {
-        Coordinate::new(
-            self.north + (self.south - self.north) * (row as f64 / self.height as f64),
-            self.west + (self.east - self.west) * (col as f64 / self.width as f64),
-            alt,
-        )?
-        .single_id(z)
+    /// 西から `col` 本目の境界が入る X インデックス。
+    fn x(&self, col: usize, z: ZoomLevel) -> Result<u32, Error> {
+        let lon = self.west + (self.east - self.west) * (col as f64 / self.width as f64);
+
+        Ok(Coordinate::new(self.north, lon, 0.0)?.single_id(z)?.x())
+    }
+
+    /// 北から `row` 本目の境界が入る Y インデックス。
+    fn y(&self, row: usize, z: ZoomLevel) -> Result<u32, Error> {
+        let lat = self.north + (self.south - self.north) * (row as f64 / self.height as f64);
+
+        Ok(Coordinate::new(lat, self.west, 0.0)?.single_id(z)?.y())
+    }
+
+    /// 標高を持つ DEM構成点が覆う範囲。同じ行で隣り合い、F が等しい DEM構成点は 1 つにまとめる。
+    fn range_ids(&self, z: u8) -> Result<Vec<RangeId>, Error> {
+        let z = ZoomLevel::new(z)?;
+        let mut ids = Vec::new();
+
+        if self.altitudes.is_empty() {
+            return Ok(ids);
+        }
+
+        let xs = (0..=self.width)
+            .map(|col| self.x(col, z))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ys = (0..=self.height)
+            .map(|row| self.y(row, z))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let scale = libm::ldexp(1.0, i32::from(z.get()) - 25);
+        let f_index = |alt: f64| -> Result<i32, Error> {
+            Coordinate::new(self.north, self.west, alt)?;
+
+            Ok((libm::floor(alt * scale) as i32).min(z.f_max()))
+        };
+
+        for (row, altitudes) in self.altitudes.chunks(self.width).enumerate() {
+            let y = [ys[row], ys[row + 1]];
+            let mut run: Option<(i32, usize)> = None;
+
+            for col in 0..=self.width {
+                let f = match altitudes.get(col) {
+                    Some(&Some(alt)) => Some(f_index(alt)?),
+                    _ => None,
+                };
+
+                if run.map(|(f, _)| f) == f {
+                    continue;
+                }
+
+                if let Some((f, west)) = run {
+                    ids.push(RangeId::new(z, f, [xs[west], xs[col]], y)?);
+                }
+
+                run = f.map(|f| (f, col));
+            }
+        }
+
+        Ok(ids)
     }
 }
 
@@ -120,27 +166,8 @@ impl CoverRangeIds for Dem {
         V: Clone + 'a,
         F: FnMut(Self::Value<'a>) -> V + 'a,
     {
-        let z = z.into();
         let value = f(());
-
-        let ids = self
-            .altitudes
-            .iter()
-            .enumerate()
-            .filter_map(|(index, alt)| Some((index, (*alt)?)))
-            .map(|(index, alt)| {
-                let (col, row) = (index % self.width, index / self.width);
-                let north_west = self.single_id_from_row_col(col, row, alt, z)?;
-                let south_east = self.single_id_from_row_col(col + 1, row + 1, alt, z)?;
-
-                RangeId::new(
-                    z,
-                    north_west.f(),
-                    [north_west.x(), south_east.x()],
-                    [north_west.y(), south_east.y()],
-                )
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
+        let ids = self.range_ids(z.into())?;
 
         Ok(ids.into_iter().map(move |id| (id, value.clone())))
     }
