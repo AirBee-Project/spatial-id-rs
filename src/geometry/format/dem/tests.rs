@@ -355,3 +355,228 @@ mod cover_map {
         assert_eq!(volume(set.iter().single_ids(), 0), 2);
     }
 }
+
+#[cfg(feature = "xml")]
+mod from_str {
+    use super::*;
+
+    struct Document<'a> {
+        srs_name: &'a str,
+        lower_corner: &'a str,
+        upper_corner: &'a str,
+        low: &'a str,
+        high: &'a str,
+        tuples: &'a str,
+        order: &'a str,
+        start_point: &'a str,
+    }
+
+    impl Default for Document<'_> {
+        fn default() -> Self {
+            Self {
+                srs_name: "fguuid:jgd2024.bl",
+                lower_corner: "35.0 139.0",
+                upper_corner: "35.0002 139.0006",
+                low: "0 0",
+                high: "2 1",
+                tuples: "地表面,10.5\n地表面,20.5\n表層面,30.5\n内水面,40.5\n海水面,50.5\nその他,-4.07",
+                order: "+x-y",
+                start_point: "0 0",
+            }
+        }
+    }
+
+    impl Document<'_> {
+        fn with(change: impl FnOnce(&mut Self)) -> Self {
+            let mut document = Self::default();
+
+            change(&mut document);
+
+            document
+        }
+
+        fn xml(&self) -> String {
+            let Self {
+                srs_name,
+                lower_corner,
+                upper_corner,
+                low,
+                high,
+                tuples,
+                order,
+                start_point,
+            } = self;
+
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<Dataset xmlns:gml="http://www.opengis.net/gml/3.2" xmlns="http://fgd.gsi.go.jp/spec/2008/FGD_GMLSchema" gml:id="Dataset1">
+ <gml:description>試験用メタデータ ID=test:00-0000</gml:description>
+ <gml:name>試験用データ（GML版） &amp; &lt;試験&gt;</gml:name>
+<DEM gml:id="DEM001">
+ <fid>test:00-00000-00-00000-00000000</fid>
+ <type>5mメッシュ（標高）</type>
+ <mesh>00000000</mesh>
+ <coverage gml:id="DEM001-3">
+  <gml:boundedBy>
+   <gml:Envelope srsName="{srs_name}">
+    <gml:lowerCorner>{lower_corner}</gml:lowerCorner>
+    <gml:upperCorner>{upper_corner}</gml:upperCorner>
+   </gml:Envelope>
+  </gml:boundedBy>
+  <gml:gridDomain>
+   <gml:Grid dimension="2" gml:id="DEM001-4">
+    <gml:limits>
+     <gml:GridEnvelope>
+      <gml:low>{low}</gml:low>
+      <gml:high>{high}</gml:high>
+     </gml:GridEnvelope>
+    </gml:limits>
+    <gml:axisLabels>x y</gml:axisLabels>
+   </gml:Grid>
+  </gml:gridDomain>
+  <gml:rangeSet>
+   <gml:DataBlock>
+    <gml:rangeParameters>
+     <gml:QuantityList uom="DEM構成点"/>
+    </gml:rangeParameters>
+<gml:tupleList>
+{tuples}</gml:tupleList>
+   </gml:DataBlock>
+  </gml:rangeSet>
+  <gml:coverageFunction>
+   <gml:GridFunction>
+    <gml:sequenceRule order="{order}">Linear</gml:sequenceRule>
+    <gml:startPoint>{start_point}</gml:startPoint>
+   </gml:GridFunction>
+  </gml:coverageFunction>
+ </coverage>
+</DEM>
+</Dataset>"#
+            )
+        }
+    }
+
+    fn rejects(xml: &str) -> bool {
+        matches!(
+            xml.parse::<Dem>(),
+            Err(Error::Geometry(GeometryError::InvalidXml { .. }))
+        )
+    }
+
+    #[test]
+    fn reads_same_dem_as_new() {
+        for srs_name in ["fguuid:jgd2024.bl", "fguuid:jgd2011.bl"] {
+            let xml = Document::with(|d| d.srs_name = srs_name).xml();
+
+            assert_eq!(xml.parse::<Dem>(), Ok(dem(3, 2, &ALTITUDES)));
+        }
+    }
+
+    #[test]
+    fn accepts_any_whitespace_between_tuples() {
+        let xml = Document::with(|d| {
+            d.tuples = "  地表面,10.5\r\n\r\n\t地表面,20.5 表層面,30.5\r\n  内水面,40.5\n\n海水面,50.5\r\nその他,-4.07\r\n   "
+        })
+        .xml();
+
+        assert_eq!(xml.parse::<Dem>(), Ok(dem(3, 2, &ALTITUDES)));
+    }
+
+    #[test]
+    fn start_point_and_omitted_trailing_tuples() {
+        let xml =
+            Document::with(|d| (d.start_point, d.tuples) = ("1 0", "地表面,20.5\n表層面,30.5"))
+                .xml();
+        let expected = dem(3, 2, &[None, Some(20.5), Some(30.5), None, None, None]);
+
+        assert_eq!(xml.parse::<Dem>(), Ok(expected));
+    }
+
+    #[test]
+    fn no_altitude_does_not_depend_on_kind() {
+        let xml = Document::with(|d| {
+            d.tuples = "内水面,-9999.\nデータなし,-9999.\n内水面,30.5\n地表面,-9999\n地表面,-9999.00\n未知の種別,50.5"
+        })
+        .xml();
+        let expected = dem(3, 2, &[None, None, Some(30.5), None, None, Some(50.5)]);
+
+        assert_eq!(xml.parse::<Dem>(), Ok(expected));
+    }
+
+    #[test]
+    fn rejects_text_that_is_not_dem_xml() {
+        for text in [
+            "",
+            r#"{ "type": "Point", "coordinates": [139.0, 35.0] }"#,
+            "<FeatureCollection></FeatureCollection>",
+            "<Dataset><DEM></DEM></Dataset>",
+        ] {
+            assert!(rejects(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn rejects_truncated_documents() {
+        let xml = Document::default().xml();
+
+        // 末尾の値の省略と区別できなければならない
+        for end in ["海水面", "startPoint>", "</DEM>", "</Dataset>"] {
+            assert!(rejects(&xml[..xml.find(end).unwrap()]), "{end}");
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_documents() {
+        let xml = Document::default().xml();
+
+        for (from, to) in [
+            ("</gml:Grid>", "</gml:Grids>"),
+            ("<gml:startPoint>0 0</gml:startPoint>", ""),
+            ("<gml:tupleList>", "<gml:other>"),
+            (r#" srsName="fguuid:jgd2024.bl""#, ""),
+            (r#" order="+x-y""#, ""),
+            ("<gml:low>0 0", "<gml:low>0 0</gml:low><gml:low>0 0"),
+            ("<gml:low>0 0", "<gml:low>0 <!-- --> 0"),
+            ("地表面,10.5", "地表面,1&#48;.5"),
+            ("<gml:low>0 0", "<gml:low><![CDATA[0 0]]>"),
+        ] {
+            assert!(xml.contains(from), "{from}");
+            assert!(rejects(&xml.replace(from, to)), "{to}");
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_values() {
+        let max = usize::MAX;
+        let overflowing = format!("{max} 0");
+
+        for document in [
+            Document::with(|d| d.srs_name = "fguuid:jgd2000.bl"),
+            Document::with(|d| d.order = "-x+y"),
+            Document::with(|d| d.low = "1 0"),
+            Document::with(|d| d.high = "2"),
+            Document::with(|d| d.high = "2 -1"),
+            Document::with(|d| d.high = &overflowing),
+            Document::with(|d| d.lower_corner = "35.0,139.0"),
+            Document::with(|d| d.start_point = "3 0"),
+            Document::with(|d| d.start_point = "0 2"),
+            Document::with(|d| d.start_point = "2 1"),
+            Document::with(|d| d.tuples = "地表面,10.5\n地表面\n地表面,30.5"),
+            Document::with(|d| d.tuples = "地表面,10.5\n地表面,abc"),
+        ] {
+            let xml = document.xml();
+
+            assert!(rejects(&xml), "{:?}", xml.parse::<Dem>());
+        }
+    }
+
+    #[test]
+    fn corners_outside_spatial_id() {
+        let xml = Document::with(|d| d.upper_corner = "89.0 139.0006").xml();
+
+        assert_eq!(
+            xml.parse::<Dem>(),
+            Err(GeometryError::LatitudeOutOfRange { latitude: 89.0 }.into())
+        );
+    }
+}

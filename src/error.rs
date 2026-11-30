@@ -121,6 +121,9 @@ pub enum GeometryError {
         height: usize,
         count: usize,
     },
+
+    /// XML として読めないことを示す。依存クレートの型を公開しないよう、内容は文字列で持つ。
+    InvalidXml { message: String },
 }
 
 /// [`SpatialId`](crate::SpatialId) 関連で発生するエラー。
@@ -334,6 +337,7 @@ impl fmt::Display for GeometryError {
                     count, width, height
                 )
             }
+            GeometryError::InvalidXml { message } => write!(f, "invalid XML: {}", message),
         }
     }
 }

@@ -9,6 +9,6 @@ rust-version.workspace = true
 
 [dependencies]
 # features を追加したらここにも足す
-spatial-id = { path = "..", features = ["rayon", "temporal_id", "random", "disk", "geojson"] }
+spatial-id = { path = "..", features = ["rayon", "temporal_id", "random", "disk", "geojson", "xml"] }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
