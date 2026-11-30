@@ -1,7 +1,10 @@
 use alloc::{string::String, vec::Vec};
 
 use super::Dem;
-use crate::{CoverRangeIds, CoverSingleIds, Error, GeometryError, SingleId, SpatialIdError};
+use crate::{
+    Coordinate, CoverRangeIds, CoverSingleIds, Error, GeometryError, Point, SingleId,
+    SpatialIdError,
+};
 
 const X: [[u32; 2]; 3] = [[3716619, 3716621], [3716621, 3716624], [3716624, 3716626]];
 const Y: [[u32; 2]; 2] = [[1661351, 1661353], [1661353, 1661354]];
@@ -156,19 +159,91 @@ mod cover_range_ids {
 
     #[test]
     fn whole_grid_in_one_id_at_z0() {
-        let mut expected = vec![([0, 0], [0, 0], [0, 0]); 6];
+        assert_eq!(
+            sorted_ranges(&dem(3, 2, &ALTITUDES), 0),
+            [
+                ([-1, -1], [0, 0], [0, 0]),
+                ([0, 0], [0, 0], [0, 0]),
+                ([0, 0], [0, 0], [0, 0]),
+            ]
+        );
+    }
 
-        expected[0].0 = [-1, -1];
+    #[test]
+    fn merges_neighbors_with_same_f_in_row_at_z22() {
+        let altitudes = [
+            Some(10.5),
+            Some(15.9),
+            Some(30.5),
+            Some(40.5),
+            None,
+            Some(47.9),
+        ];
 
-        assert_eq!(sorted_ranges(&dem(3, 2, &ALTITUDES), 0), expected);
+        assert_eq!(
+            sorted_ranges(&dem(3, 2, &altitudes), 22),
+            [
+                ([1, 1], [X[0][0], X[1][1]], Y[0]),
+                ([3, 3], X[2], Y[0]),
+                ([5, 5], X[0], Y[1]),
+                ([5, 5], X[2], Y[1]),
+            ]
+        );
+    }
+
+    #[test]
+    fn does_not_merge_across_rows_at_z22() {
+        assert_eq!(
+            sorted_ranges(&dem(1, 2, &[Some(10.5), Some(10.5)]), 22),
+            [
+                ([1, 1], [X[0][0], X[2][1]], Y[0]),
+                ([1, 1], [X[0][0], X[2][1]], Y[1]),
+            ]
+        );
+    }
+
+    #[test]
+    fn f_matches_coordinate() {
+        let altitudes = [
+            0.0,
+            -0.0,
+            0.999,
+            1.0,
+            -0.001,
+            -1.0,
+            7.999,
+            8.0,
+            -4.07,
+            3776.24,
+            33_554_431.999,
+            33_554_432.0,
+            -33_554_432.0,
+        ];
+
+        for z in [0, 1, 16, 22, 24, 25, 26, 30] {
+            for altitude in altitudes {
+                let ranges = sorted_ranges(&dem(1, 1, &[Some(altitude)]), z);
+                let id = Coordinate::new(35.0, 139.0, altitude)
+                    .unwrap()
+                    .single_id(z)
+                    .unwrap();
+
+                assert_eq!(ranges[0].0, [id.f(); 2], "z={z}, altitude={altitude}");
+            }
+        }
     }
 
     #[test]
     fn zoom_level_out_of_range() {
-        assert_eq!(
-            dem(3, 2, &ALTITUDES).cover_range_ids(31).err(),
-            Some(SpatialIdError::ZOutOfRange { z: 31 }.into())
-        );
+        let without_altitude = dem(3, 2, &[None; 6]);
+        let empty = Dem::new(35.0, 139.0, 35.0002, 139.0006, 0, 0, []).unwrap();
+
+        for dem in [dem(3, 2, &ALTITUDES), without_altitude, empty] {
+            assert_eq!(
+                dem.cover_range_ids(31).err(),
+                Some(SpatialIdError::ZOutOfRange { z: 31 }.into())
+            );
+        }
     }
 
     #[test]
