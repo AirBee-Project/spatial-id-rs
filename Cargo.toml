@@ -54,6 +54,7 @@ rand = { version = "0.10.2", optional = true }
 rayon = { version = "1.10", optional = true }
 geojson = { version = "1.0.0", default-features = false, optional = true }
 quick-xml = { version = "0.42", optional = true }
+xmlparser = { version = "0.13", default-features = false, optional = true }
 compio = { version = "0.19.2", features = ["fs"], optional = true }
 flume = { version = "0.12", default-features = false, features = ["async"], optional = true }
 crc32c = { version = "0.6", optional = true }
@@ -73,7 +74,13 @@ rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = ["dep:serde", "dep:serde_json", "dep:i_overlay", "dep:i_triangle"]
+unstable = [
+    "dep:serde",
+    "dep:serde_json",
+    "dep:i_overlay",
+    "dep:i_triangle",
+    "dep:xmlparser",
+]
 disk = [
     "std",
     "unstable",
@@ -93,7 +100,7 @@ xml = ["std", "unstable", "dep:quick-xml"]
 rand = "0.10.1"
 proptest = "1.11.0"
 rand_chacha = "0.10.0"
-insta = "1"
+insta = { version = "1", features = ["glob"] }
 criterion = { version = "0.8.2", features = ["html_reports"] }
 compio = { version = "0.19.2", features = ["fs", "macros"] }
 

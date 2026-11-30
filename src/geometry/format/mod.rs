@@ -5,6 +5,8 @@ mod dem;
 #[cfg(feature = "geojson")]
 mod geojson;
 #[cfg(feature = "unstable")]
+pub mod plateau;
+#[cfg(feature = "unstable")]
 pub(crate) mod regionmesh;
 
 #[cfg(feature = "unstable")]

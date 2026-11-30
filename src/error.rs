@@ -132,6 +132,7 @@ pub enum GeometryError {
     },
 
     /// XML として読めないことを示す。依存クレートの型を公開しないよう、内容は文字列で持つ。
+    #[cfg(feature = "unstable")]
     InvalidXml { message: String },
 }
 
@@ -356,6 +357,7 @@ impl fmt::Display for GeometryError {
                     count, width, height
                 )
             }
+            #[cfg(feature = "unstable")]
             GeometryError::InvalidXml { message } => write!(f, "invalid XML: {}", message),
         }
     }
