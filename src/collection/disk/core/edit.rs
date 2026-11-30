@@ -1,14 +1,12 @@
-use super::{FlexTreeCore, node::EncodedValue, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, page::PageId};
+use super::FlexTreeCore;
+use crate::collection::format::{DiskValue, EncodedValue, Node, NodePage, PageId};
 use crate::id::dimension::{Dimension, DimensionSet};
-use crate::{DiskError, FlexId};
+use crate::{FlexId, StorageError};
 use alloc::{boxed::Box, vec::Vec};
 use std::collections::HashMap;
 
 /// 領域への操作。意味は [`SpatialIdMap`](crate::SpatialIdMap) の同名の操作と同じ。
 pub(super) enum Op<'a, V> {
-    /// 値を書き込む。既に値がある場所は上書きする。
-    Insert(EncodedValue),
     /// まだ値のない場所にだけ値を書き込む。
     Upsert(EncodedValue),
     /// 空にし、取り除いた領域と値を積む。
@@ -23,11 +21,11 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: &FlexId,
         op: &mut Op<'_, V>,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<(Option<Node>, bool), DiskError> {
+    ) -> Result<(Option<Node>, bool), StorageError> {
         let Some(node) = node else {
             return match op {
                 Op::Remove(_) => Ok((None, false)),
-                Op::Insert(value) | Op::Upsert(value) => {
+                Op::Upsert(value) => {
                     Ok((Some(Node::Value(value.clone()).rebase(target, this)?), true))
                 }
             };
@@ -35,15 +33,6 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
         if target == this {
             match op {
-                Op::Insert(value) => {
-                    // 中身が Value だけのページを指す RefPage もあるので、Value かどうかではなく中身で比べる。
-                    // 中身が同じなのに変更ありとすると、片側だけ編集した両側を比べずに割ったままにしてしまう
-                    let value = Node::Value(value.clone());
-                    if self.same_content(&node, &value, pages).await? {
-                        return Ok((Some(node), false));
-                    }
-                    return Ok((Some(value), true));
-                }
                 Op::Remove(removed) => {
                     self.collect(&node, *this, this, removed).await?;
                     return Ok((None, true));
@@ -56,11 +45,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
             Node::Value(old) if matches!(op, Op::Upsert(_)) => {
                 return Ok((Some(Node::Value(old)), false));
             }
-            Node::Value(old) if matches!(op, Op::Insert(value) if *value == old) => {
-                return Ok((Some(Node::Value(old)), false));
-            }
             Node::Skip { path, child } => {
-                let region = path.to_absolute(this).map_err(|_| DiskError::Corrupt)?;
+                let region = path.to_absolute(this).map_err(|_| StorageError::Corrupt)?;
                 if matches!(op, Op::Remove(_)) && !region.intersects(target) {
                     return Ok((Some(Node::Skip { path, child }), false));
                 }
@@ -94,7 +80,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 (Some(node), false)
             });
         }
-        let dimension = dimension.ok_or(DiskError::Corrupt)?;
+        let dimension = dimension.ok_or(StorageError::Corrupt)?;
         if !splits.contains(dimension) {
             return self
                 .edit_one_side(node, this, dimension, target, op, pages)
@@ -111,12 +97,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 ..
             } => (dimension, [Some(*lower), Some(*upper)]),
             Node::Skip { path, child } => {
-                let region = path.to_absolute(this).map_err(|_| DiskError::Corrupt)?;
+                let region = path.to_absolute(this).map_err(|_| StorageError::Corrupt)?;
                 let dimension = this
                     .coarsest_dimension_in(path.deeper_dimensions())
-                    .ok_or(DiskError::Corrupt)?;
+                    .ok_or(StorageError::Corrupt)?;
                 let side = this.side_toward(dimension, &region) as usize;
-                let half = this.halves(dimension).ok_or(DiskError::Corrupt)?[side];
+                let half = this.halves(dimension).ok_or(StorageError::Corrupt)?[side];
                 let mut halves = [None, None];
                 halves[side] = Some((*child).rebase(&region, &half)?);
                 (dimension, halves)
@@ -125,7 +111,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
             Node::Value(_) => unreachable!("Value は何も割らないので片側だけの編集になる"),
         };
 
-        let regions = this.halves(dimension).ok_or(DiskError::Corrupt)?;
+        let regions = this.halves(dimension).ok_or(StorageError::Corrupt)?;
         let [mut lower, mut upper] = halves;
         let mut changed = false;
         for (half, region) in [&mut lower, &mut upper].into_iter().zip(&regions) {
@@ -158,8 +144,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: &FlexId,
         op: &mut Op<'_, V>,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<(Option<Node>, bool), DiskError> {
-        let regions = this.halves(dimension).ok_or(DiskError::Corrupt)?;
+    ) -> Result<(Option<Node>, bool), StorageError> {
+        let regions = this.halves(dimension).ok_or(StorageError::Corrupt)?;
         let side = this.side_toward(dimension, target) as usize;
         let (edited, changed) =
             Box::pin(self.edit_node(Some(node.clone()), &regions[side], target, op, pages)).await?;
@@ -168,13 +154,13 @@ impl<V: DiskValue> FlexTreeCore<V> {
         }
         let mut halves = [None, None];
         halves[side] = edited;
-        halves[1 - side] = Some(self.share(node).await?);
+        halves[1 - side] = Some(self.share(node));
         Ok((Node::join(this, dimension, halves, &regions)?, true))
     }
 
-    async fn share(&mut self, node: Node) -> Result<Node, DiskError> {
+    fn share(&mut self, node: Node) -> Node {
         if 2 * node.len() <= NodePage::BODY_LEN {
-            return Ok(node);
+            return node;
         }
         let (path, node) = match node {
             Node::Skip { path, child } => (Some(path), *child),
@@ -182,16 +168,16 @@ impl<V: DiskValue> FlexTreeCore<V> {
         };
         let split_dimensions = node.split_dimensions();
         let ref_page = Node::RefPage {
-            page_id: self.store(node).await?,
+            page_id: self.store(node),
             split_dimensions,
         };
-        Ok(match path {
+        match path {
             Some(path) => Node::Skip {
                 path,
                 child: Box::new(ref_page),
             },
             None => ref_page,
-        })
+        }
     }
 
     /// `a` と `b` が、[`Node::RefPage`] の先まで含めて同じ中身か。ページは違いが見つかるまでの分だけ読む。
@@ -200,7 +186,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         a: &Node,
         b: &Node,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<bool, DiskError> {
+    ) -> Result<bool, StorageError> {
         if a.split_dimensions() != b.split_dimensions() {
             return Ok(false);
         }
@@ -248,7 +234,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         &self,
         page_id: PageId,
         pages: &mut HashMap<PageId, Node>,
-    ) -> Result<Node, DiskError> {
+    ) -> Result<Node, StorageError> {
         if let Some(node) = pages.get(&page_id) {
             return Ok(node.clone());
         }
@@ -264,7 +250,7 @@ impl Node {
         dimension: Dimension,
         [lower, upper]: [Option<Node>; 2],
         [lower_region, upper_region]: &[FlexId; 2],
-    ) -> Result<Option<Node>, DiskError> {
+    ) -> Result<Option<Node>, StorageError> {
         Ok(match (lower, upper) {
             (None, None) => None,
             (Some(lower), None) => Some(lower.rebase(lower_region, this)?),
@@ -280,13 +266,13 @@ impl Node {
         })
     }
 
-    pub(super) fn rebase(self, from: &FlexId, to: &FlexId) -> Result<Node, DiskError> {
+    pub(super) fn rebase(self, from: &FlexId, to: &FlexId) -> Result<Node, StorageError> {
         if from == to {
             return Ok(self);
         }
         let (from, child) = match self {
             Node::Skip { path, child } => (
-                path.to_absolute(from).map_err(|_| DiskError::Corrupt)?,
+                path.to_absolute(from).map_err(|_| StorageError::Corrupt)?,
                 child,
             ),
             node => (*from, Box::new(node)),

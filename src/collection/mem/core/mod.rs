@@ -13,6 +13,8 @@ use view::View;
 
 #[cfg(any(feature = "unstable", test))]
 mod compact;
+#[cfg(feature = "disk")]
+mod disk;
 mod iter;
 mod node;
 #[cfg(test)]

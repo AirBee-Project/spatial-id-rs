@@ -1,6 +1,6 @@
-use super::node::{Node, NodeKind};
-use crate::DiskError;
-use crate::collection::disk::page::{Page, PageId};
+use super::{Node, NodeKind};
+use super::{Page, PageId};
+use crate::StorageError;
 use alloc::{boxed::Box, vec::Vec};
 use core::mem;
 use zerocopy::byteorder::{BigEndian, U16};
@@ -17,35 +17,35 @@ use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes, KnownLayout, Unaligne
 /// | 11-0  | ルートの Node のバイト長               |
 #[derive(Debug, Clone, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[repr(C)]
-pub(super) struct NodePage {
+pub(crate) struct NodePage {
     head: U16<BigEndian>,
     body: [u8; NodePage::BODY_LEN],
 }
 
 impl NodePage {
     /// ルートの Node に使えるバイト長。
-    pub(super) const BODY_LEN: usize = Page::CAPACITY - 2;
+    pub(crate) const BODY_LEN: usize = Page::CAPACITY - 2;
 
     /// `page` に書いた NodePage から Node を読み出す。
-    pub(super) fn read(page: &Page) -> Result<Node, DiskError> {
+    pub(crate) fn read(page: &Page) -> Result<Node, StorageError> {
         page.try_head_as::<Self>()?.decode()
     }
 
     /// この NodePage から Node を読み出す。
-    pub(super) fn decode(&self) -> Result<Node, DiskError> {
+    pub(crate) fn decode(&self) -> Result<Node, StorageError> {
         let head = self.head.get();
         let len = usize::from(head & 0xFFF);
         let kind = NodeKind::try_from((head >> 12) as u8 & 0b111)?;
         // split はルートが RefPage のページを作らない。許すと自身を指すページで読み続けてしまう
         if kind == NodeKind::RefPage {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
-        let bytes = self.body.get(..len).ok_or(DiskError::Corrupt)?;
+        let bytes = self.body.get(..len).ok_or(StorageError::Corrupt)?;
         Node::decode(kind, bytes)
     }
 
     /// `root` を、`alloc` で得たページに収まるよう分けた `(ルートのページ番号, 書き込むページ列)`。
-    pub(super) fn split(
+    pub(crate) fn split(
         mut root: Node,
         mut alloc: impl FnMut() -> PageId,
     ) -> (PageId, Vec<(PageId, Box<Self>)>) {
@@ -111,7 +111,7 @@ impl NodePage {
     }
 
     /// 1 ページに収まる `node` を NodePage へ書き出す。
-    pub(super) fn encode(node: &Node) -> Box<Self> {
+    pub(crate) fn encode(node: &Node) -> Box<Self> {
         let len = node.len();
         assert!(len <= Self::BODY_LEN);
         let mut node_page = Self::new_box_zeroed().unwrap_or_else(|_| {

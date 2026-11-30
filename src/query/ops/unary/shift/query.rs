@@ -1,8 +1,8 @@
 use super::Shift;
-use crate::query::SafeValue;
 use crate::query::{Node, Query};
+use crate::query::{ReadMode, SafeValue};
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// ズームレベル `z` のインデックス値で、F・X・Y 方向へそれぞれ `f`・`x`・`y` 個分だけ平行移動する。
     ///
     /// L 字形の立体（左）を F・X・Y 方向へ動かした例（右。灰色は元の位置）。
@@ -15,7 +15,7 @@ impl<V: SafeValue + 'static> Query<V> {
         }
         match Shift::new(z, f, x, y) {
             Ok(op) => self.wrap_unary(op),
-            Err(e) => Query(Node::Error(e)),
+            Err(e) => Query::new(Node::Error(e)),
         }
     }
 

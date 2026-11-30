@@ -1,21 +1,23 @@
 mod compact;
 mod edit;
+mod impls;
 mod iter;
-mod leaves;
-mod meta_page;
-mod node;
-mod node_page;
+mod overlay;
 pub use self::iter::Iter;
-pub(crate) use self::node::EncodedValue;
-use self::{edit::Op, leaves::Leaves, meta_page::MetaPage, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, io::PagedFile, page::Page, page::PageId};
-use crate::collection::time_reconstruct;
+use self::{edit::Op, overlay::Overlay};
+use crate::collection::disk::{IoStats, io::PagedFile};
+use crate::collection::format::{DiskValue, EncodedValue, Leaves, MetaPage};
+use crate::collection::format::{Node, NodePage, Page, PageId};
+use crate::collection::{mem, time_reconstruct};
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
-use crate::{AllowedIntervals, DiskError, Error, FlexId};
+use crate::{AllowedIntervals, Error, FlexId, StorageError};
 use crate::{RangeId, SingleId, ZoomLevel};
-use alloc::{boxed::Box, vec::Vec};
-use core::marker::PhantomData;
-use std::{collections::HashMap, path::Path};
+use alloc::{boxed::Box, string::String, vec::Vec};
+use core::task::{Context, Poll, Waker};
+use core::{future, marker::PhantomData, pin::pin};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[derive(Debug)]
 pub(crate) struct FlexTreeCore<V> {
@@ -26,12 +28,23 @@ pub(crate) struct FlexTreeCore<V> {
     roots: [Option<PageId>; 2],
     /// 最後にコミットしたときの [`roots`](Self::roots)。[`abort`](Self::abort) で戻す先。
     committed_roots: [Option<PageId>; 2],
-    /// [`DiskValue::type_name`] のチェックサム。
-    value_type: u32,
+    /// 最後にコミットしたときの、割り当て済みのページ数。[`abort`](Self::abort) で戻す先。
+    committed_len: u64,
+    /// まだファイルの木に入れていない insert。読み出しはファイルの木にこれを重ねて辿る。
+    buffer: mem::core::FlexTreeCore<EncodedValue>,
+    /// 読み出しのために [`buffer`](Self::buffer) をファイルの木に重ねて預けたときのルート。
+    /// 次に変更するときに [`roots`](Self::roots) にして、[`buffer`](Self::buffer) を空にする。
+    // 読み出しは &self なので Mutex に入れる。中で待たないので、std の Mutex でよい
+    applied: Mutex<Option<[Option<PageId>; 2]>>,
+    /// [`DiskValue::type_name`]。
+    value_type: String,
     value: PhantomData<fn() -> V>,
 }
 
 impl<V: DiskValue> FlexTreeCore<V> {
+    /// [`buffer`](Self::buffer) にためる、値を持つ [`FlexId`] の数の上限。
+    const BUFFER_CAPACITY: usize = 1 << 16;
+
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
         let mut file = PagedFile::open(path).await?;
         let meta_page_count = MetaPage::PAGE_IDS.len() as u64;
@@ -45,23 +58,27 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
         file.reserve(meta_page_count);
 
-        let value_type = MetaPage::value_type::<V>();
+        let value_type = V::type_name();
 
-        let (generation, roots) = match MetaPage::latest(&meta_pages, value_type)? {
+        let (generation, roots) = match MetaPage::latest(&meta_pages, &value_type)? {
             Some(meta) => (meta.generation(), meta.roots()?),
             None if is_new_file => {
-                Self::write_meta_page(&file, &MetaPage::new(0, [None, None], value_type)).await?;
+                let meta = MetaPage::new(0, [None, None], &value_type)?;
+                Self::write_meta_page(&file, &meta).await?;
                 (0, [None, None])
             }
-            None => return Err(DiskError::Corrupt.into()),
+            None => return Err(StorageError::Corrupt.into()),
         };
 
         Ok(FlexTreeCore {
+            committed_len: file.len(),
             file,
             generation,
             roots,
             committed_roots: roots,
             value_type,
+            buffer: mem::core::FlexTreeCore::default(),
+            applied: Mutex::default(),
             value: PhantomData,
         })
     }
@@ -73,7 +90,16 @@ impl<V: DiskValue> FlexTreeCore<V> {
         value: V,
     ) -> Result<(), Error> {
         let value = EncodedValue::encode(&value)?;
-        Ok(self.edit(target, Op::Insert(value)).await?)
+        // 読み出しで重ねたルートがあれば、先にそれを使う。buffer を変えると、そのルートが中身と合わなくなる
+        if self.applied_mut().is_some() {
+            self.apply_buffer().await?;
+        }
+        // 1件ずつファイルの木を編集すると、通るページの復号と符号化を毎回やり直すので、メモリ上の木にためてまとめて入れる
+        self.buffer.insert(target, value);
+        if self.buffer.count() >= Self::BUFFER_CAPACITY {
+            self.apply_buffer().await?;
+        }
+        Ok(())
     }
 
     /// `target` の領域のうち、まだ値のない場所にだけ `value` を書き込む。
@@ -83,6 +109,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         value: V,
     ) -> Result<(), Error> {
         let value = EncodedValue::encode(&value)?;
+        self.apply_buffer().await?;
         Ok(self.edit(target, Op::Upsert(value)).await?)
     }
 
@@ -94,6 +121,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: impl IntoIterator<Item = FlexId>,
     ) -> Result<Vec<(FlexId, V)>, Error> {
         let mut removed = Vec::new();
+        self.apply_buffer().await?;
         self.edit(target, Op::Remove(&mut removed)).await?;
         Ok(removed)
     }
@@ -104,13 +132,14 @@ impl<V: DiskValue> FlexTreeCore<V> {
         target: impl IntoIterator<Item = FlexId>,
     ) -> Result<Vec<(FlexId, V)>, Error> {
         let mut found = Vec::new();
+        let root_pages = self.read_roots().await?;
         let mut roots: [Option<Node>; 2] = [None, None];
         for target in target {
             let i = target.root_index();
             let root = match &mut roots[i] {
                 Some(root) => root,
                 slot => {
-                    let Some(page_id) = self.roots[i] else {
+                    let Some(page_id) = root_pages[i] else {
                         continue;
                     };
                     slot.insert(self.read_page(page_id).await?)
@@ -142,10 +171,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// [`get_overlapping`](Self::get_overlapping) と同じ領域と値を同じ順に返すが、ページを同期的に読みながら 1 件ずつ返す。
     pub fn get_overlapping_sync(&self, targets: &[RangeId]) -> Iter<'_, V> {
-        // 全体が対象なら、Node ごとの交差判定を省いて全件を辿る
-        let targets = (!targets.contains(&RangeId::WHOLE))
-            .then(|| OverlapTargets::new(targets.iter().copied()));
-        Iter::new(self, targets)
+        Iter::new(self, Leaves::overlap_targets(targets))
     }
 
     /// 値を持つ領域と値を、ページ単位で同期的に読み出しながら返すイテレーター。
@@ -154,7 +180,11 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// ここまでの変更をファイルに残す。
+    ///
+    /// 変更で預けたページのうち、今のルートから辿れるものだけをまとめて書く。
     pub async fn commit(&mut self) -> Result<(), Error> {
+        self.apply_buffer().await?;
+        self.file.flush(&self.staged_pages_in_use().await?).await?;
         self.file.sync().await?;
         Ok(self.write_meta(self.generation + 1).await?)
     }
@@ -162,6 +192,9 @@ impl<V: DiskValue> FlexTreeCore<V> {
     /// 最後のコミット以降の変更を捨て、直前のコミットの状態に戻す。
     pub fn abort(&mut self) {
         self.roots = self.committed_roots;
+        self.buffer.clear();
+        *self.applied_mut() = None;
+        self.file.discard(self.committed_len);
     }
 
     /// ファイルを閉じる。コミットしていない変更は捨てる。
@@ -221,7 +254,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         this: FlexId,
         target: &FlexId,
         found: &mut Vec<(FlexId, V)>,
-    ) -> Result<(), DiskError> {
+    ) -> Result<(), StorageError> {
         let Some(overlap) = this.intersection(target) else {
             return Ok(());
         };
@@ -242,12 +275,22 @@ impl<V: DiskValue> FlexTreeCore<V> {
 
     /// 空かどうかを返す。
     pub fn is_empty(&self) -> bool {
-        self.roots == [None, None]
+        self.roots == [None, None] && self.buffer.is_empty()
+    }
+
+    pub fn stats(&self) -> IoStats {
+        self.file.stats()
+    }
+
+    pub fn file_size(&self) -> u64 {
+        self.file.len() * Page::SIZE as u64
     }
 
     /// 全ての値を消す。永続化するには [`commit`](Self::commit) を呼ぶ。
     pub fn clear(&mut self) {
         self.roots = [None, None];
+        self.buffer.clear();
+        *self.applied_mut() = None;
     }
 
     /// 値を持つ [`FlexId`] の数。
@@ -283,11 +326,12 @@ impl<V: DiskValue> FlexTreeCore<V> {
     async fn visit_leaves(
         &self,
         allow: impl Fn(&FlexId) -> bool,
-        mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), DiskError>,
-    ) -> Result<(), DiskError> {
-        let mut leaves = Leaves::new(self.roots, &allow);
+        mut on_leaf: impl FnMut(FlexId, EncodedValue) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
+        let mut leaves = Leaves::new(self.read_roots().await?, &allow);
+        let file = &self.file;
         while let Some(leaf) = leaves
-            .next(&allow, async |ids| self.file.read_many(ids).await)
+            .next(&allow, |ids| async move { file.read_many(&ids).await })
             .await
         {
             let (id, value) = leaf?;
@@ -297,16 +341,37 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// 世代 `generation` のメタページに今のルートを書き、永続化する。
-    async fn write_meta(&mut self, generation: u64) -> Result<(), DiskError> {
-        let meta = MetaPage::new(generation, self.roots, self.value_type);
+    async fn write_meta(&mut self, generation: u64) -> Result<(), StorageError> {
+        let meta = MetaPage::new(generation, self.roots, &self.value_type)?;
         Self::write_meta_page(&self.file, &meta).await?;
         self.generation = generation;
         self.committed_roots = self.roots;
+        self.committed_len = self.file.len();
         Ok(())
     }
 
+    /// 今のルートから辿れる、預けたままのページ。
+    ///
+    /// 預けたページが指すのは預けたページか書いたページで、書いたページは預けたページを指さないので、
+    /// 預けたページの中だけを辿ればよい。
+    async fn staged_pages_in_use(&self) -> Result<Vec<PageId>, StorageError> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::new();
+        let mut stack: Vec<PageId> = self.roots.iter().flatten().copied().collect();
+        while let Some(page_id) = stack.pop() {
+            if !self.file.is_staged(page_id) || !seen.insert(page_id) {
+                continue;
+            }
+            found.push(page_id);
+            self.read_page(page_id)
+                .await?
+                .for_each_ref_page(&mut |child| stack.push(*child));
+        }
+        Ok(found)
+    }
+
     /// `meta` をメタページに書き、永続化する。
-    async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), DiskError> {
+    async fn write_meta_page(file: &PagedFile, meta: &MetaPage) -> Result<(), StorageError> {
         let (page_id, page) = meta.encode();
         file.write(page_id, page).await?;
         file.sync().await
@@ -317,7 +382,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         &mut self,
         target: impl IntoIterator<Item = FlexId>,
         mut op: Op<'_, V>,
-    ) -> Result<(), DiskError> {
+    ) -> Result<(), StorageError> {
         let mut roots = self.roots;
         let mut pages = HashMap::new();
         for ((root, region), targets) in roots
@@ -341,30 +406,117 @@ impl<V: DiskValue> FlexTreeCore<V> {
                 changed |= did_change;
             }
             if changed {
-                *root = match node {
-                    Some(node) => Some(self.store(node).await?),
-                    None => None,
-                };
+                *root = node.map(|node| self.store(node));
             }
         }
         self.roots = roots;
+        self.flush_if_full().await
+    }
+
+    /// [`buffer`](Self::buffer) をファイルの木に入れ、空にする。
+    pub(super) async fn apply_buffer(&mut self) -> Result<(), StorageError> {
+        if self.buffer.is_empty() {
+            return Ok(());
+        }
+        self.roots = self.read_roots().await?;
+        self.buffer.clear();
+        *self.applied_mut() = None;
+        self.flush_if_full().await
+    }
+
+    /// 読み出しで辿る木のルート（[`FlexId::ROOTS`] の順）。
+    ///
+    /// [`buffer`](Self::buffer) があれば、ファイルの木に重ねて預けたルートを返し、[`applied`](Self::applied) に覚えておく。
+    async fn read_roots(&self) -> Result<[Option<PageId>; 2], StorageError> {
+        if self.buffer.is_empty() {
+            return Ok(self.roots);
+        }
+        if let Some(roots) = *self.applied() {
+            return Ok(roots);
+        }
+        let overlaid = self.overlay_buffer().await?;
+        Ok(self.stage_applied(overlaid))
+    }
+
+    /// [`read_roots`](Self::read_roots) と同じだが、ページを同期的に読む。
+    fn read_roots_sync(&self) -> Result<[Option<PageId>; 2], StorageError> {
+        if self.buffer.is_empty() {
+            return Ok(self.roots);
+        }
+        if let Some(roots) = *self.applied() {
+            return Ok(roots);
+        }
+        let overlaid = self.overlay_buffer_sync()?;
+        Ok(self.stage_applied(overlaid))
+    }
+
+    /// [`buffer`](Self::buffer) を重ねたルート `overlaid` を預け、[`applied`](Self::applied) に覚えたルートを返す。
+    fn stage_applied(&self, overlaid: [Option<Node>; 2]) -> [Option<PageId>; 2] {
+        let roots = overlaid.map(|root| root.map(|node| self.store(node)));
+        // 同時に読んだほかの呼び出しが先に覚えていても、どちらも同じ中身なので上書きしてよい
+        *self.applied() = Some(roots);
+        roots
+    }
+
+    fn applied(&self) -> MutexGuard<'_, Option<[Option<PageId>; 2]>> {
+        // 覚えるのは書き終えたルートだけなので、ほかの呼び出しが panic しても中身は正しい
+        self.applied.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn applied_mut(&mut self) -> &mut Option<[Option<PageId>; 2]> {
+        self.applied
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 預けたページが上限に達していれば、今のルートから辿れるものを書き出し、残りを捨てる。
+    ///
+    /// 新しいルートを [`roots`](Self::roots) に入れてから呼ぶ。入れる前に辿ると、編集中のページに辿り着けずに捨ててしまう。
+    async fn flush_if_full(&self) -> Result<(), StorageError> {
+        if self.file.is_staged_full() {
+            self.file.flush(&self.staged_pages_in_use().await?).await?;
+        }
         Ok(())
     }
 
-    /// `node` をページに収まるよう分けて書き、ルートのページ番号を返す。
-    async fn store(&mut self, node: Node) -> Result<PageId, DiskError> {
+    /// `node` をページに収まるよう分けて預け、ルートのページ番号を返す。ファイルには [`commit`](Self::commit) で書く。
+    fn store(&self, node: Node) -> PageId {
         if let Node::RefPage { page_id, .. } = node {
-            return Ok(page_id);
+            return page_id;
         }
         let (root_id, node_pages) = NodePage::split(node, || self.file.alloc());
         for (page_id, node_page) in node_pages {
-            self.file.write(page_id, Page::of(&*node_page)).await?;
+            self.file.stage(page_id, Page::of(&*node_page));
         }
-        Ok(root_id)
+        root_id
+    }
+
+    /// ファイルの木に [`buffer`](Self::buffer) を重ねたルート（[`FlexId::ROOTS`] の順）。
+    async fn overlay_buffer(&self) -> Result<[Option<Node>; 2], StorageError> {
+        let top = self.buffer.to_disk_roots();
+        Overlay::new(|page_id| self.read_page(page_id))
+            .roots(self.roots, top)
+            .await
+    }
+
+    /// [`overlay_buffer`](Self::overlay_buffer) と同じだが、ページを同期的に読む。
+    fn overlay_buffer_sync(&self) -> Result<[Option<Node>; 2], StorageError> {
+        let top = self.buffer.to_disk_roots();
+        let load = |page_id| {
+            let page = self.file.read_many_sync(&[page_id]);
+            future::ready(page.and_then(|pages| NodePage::read(&pages[0])))
+        };
+        let mut overlay = Overlay::new(load);
+        let overlaid = pin!(overlay.roots(self.roots, top));
+        // ページを読む Future はすぐに終わるので、一度 poll すれば重ね終わる
+        match overlaid.poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(overlaid) => overlaid,
+            Poll::Pending => unreachable!("待つ Future を渡していない"),
+        }
     }
 
     /// ページ `page_id` の Node を読み出す。
-    async fn read_page(&self, page_id: PageId) -> Result<Node, DiskError> {
+    async fn read_page(&self, page_id: PageId) -> Result<Node, StorageError> {
         NodePage::read(&*self.file.read(page_id).await?)
     }
 }

@@ -75,7 +75,7 @@ let risk = bldg_risk
     .zoom_out(23, Average)
     .filter_values(|v| (0..100).contains(v))
     .get(..)
-    .into_map()?;
+    .collect::<Result<SpatialIdMap<_>, _>>()?;
 ```
 
 サンプルデータ（`sample/riskmap/`）で実際に動かせます。結果は `riskmap.json` に出力されます。

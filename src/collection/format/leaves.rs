@@ -1,10 +1,12 @@
-use super::{node::EncodedValue, node::Node, node_page::NodePage};
-use crate::collection::disk::page::{Page, PageId};
-use crate::{DiskError, FlexId};
+use super::{DiskValue, Page, PageId};
+use super::{EncodedValue, Node, NodePage};
+use crate::id::flex_id::ops::OverlapTargets;
+use crate::{Error, FlexId, RangeId, StorageError};
 use alloc::{boxed::Box, vec::Vec};
+use futures_util::{Stream, stream};
 
 /// 木の葉（値を持つ領域）を Z-order 昇順に辿る途中の状態。ページの読み方（同期・非同期）は呼び出し側が決める。
-pub(super) struct Leaves {
+pub(crate) struct Leaves {
     /// pop で次に辿るものが出るよう積む。ページは辿り着くまで読まない。
     stack: Vec<Frame>,
 }
@@ -34,8 +36,44 @@ enum Step {
 }
 
 impl Leaves {
+    /// `targets` と重なる領域だけを辿るための判定。全体が対象なら [`None`] を返し、Node ごとの交差判定を省いて全件を辿らせる。
+    pub(crate) fn overlap_targets(targets: &[RangeId]) -> Option<OverlapTargets> {
+        (!targets.contains(&RangeId::WHOLE)).then(|| OverlapTargets::new(targets.iter().copied()))
+    }
+
+    /// ルート `roots` の木で `targets` と重なる葉の領域と値を、ページを `read` で読みながら Z-order 昇順に返す列。
+    /// 失敗したら、以降は何も返さない。
+    pub(crate) fn stream<'a, V: DiskValue, F>(
+        roots: [Option<PageId>; 2],
+        targets: &[RangeId],
+        read: impl FnMut(Vec<PageId>) -> F + 'a,
+    ) -> impl Stream<Item = Result<(FlexId, V), Error>> + 'a
+    where
+        F: Future<Output = Result<Vec<Box<Page>>, StorageError>> + 'a,
+    {
+        let targets = Self::overlap_targets(targets);
+        let leaves = Leaves::new(roots, |region: &FlexId| {
+            targets.as_ref().is_none_or(|t| t.matches(region))
+        });
+        stream::unfold(
+            (leaves, targets, read),
+            |(mut leaves, targets, mut read)| async move {
+                let allow = |region: &FlexId| targets.as_ref().is_none_or(|t| t.matches(region));
+                let entry = leaves
+                    .next(allow, &mut read)
+                    .await?
+                    .and_then(|(id, value)| Ok((id, V::decode(value.as_bytes())?)))
+                    .map_err(Error::from);
+                if entry.is_err() {
+                    leaves.stop();
+                }
+                Some((entry, (leaves, targets, read)))
+            },
+        )
+    }
+
     /// ルート `roots` のうち `allow` を満たす領域から辿り始める。
-    pub(super) fn new(roots: [Option<PageId>; 2], allow: impl Fn(&FlexId) -> bool) -> Self {
+    pub(crate) fn new(roots: [Option<PageId>; 2], allow: impl Fn(&FlexId) -> bool) -> Self {
         let stack = roots
             .into_iter()
             .zip(FlexId::ROOTS)
@@ -46,7 +84,7 @@ impl Leaves {
     }
 
     /// `allow` を満たす領域だけを辿り、次の葉か、読む必要のあるページまで進む。失敗したら、以降は何も返さない。
-    fn step(&mut self, allow: impl Fn(&FlexId) -> bool) -> Result<Step, DiskError> {
+    fn step(&mut self, allow: impl Fn(&FlexId) -> bool) -> Result<Step, StorageError> {
         let step = self.walk(allow);
         if step.is_err() {
             self.stop();
@@ -54,7 +92,7 @@ impl Leaves {
         step
     }
 
-    fn walk(&mut self, allow: impl Fn(&FlexId) -> bool) -> Result<Step, DiskError> {
+    fn walk(&mut self, allow: impl Fn(&FlexId) -> bool) -> Result<Step, StorageError> {
         while let Some(frame) = self.stack.pop() {
             let (mut node, mut this) = match frame {
                 Frame::Node(node, region) => (node, region),
@@ -80,7 +118,7 @@ impl Leaves {
                         break;
                     }
                     Node::Skip { path, child } => {
-                        this = path.to_absolute(&this).map_err(|_| DiskError::Corrupt)?;
+                        this = path.to_absolute(&this).map_err(|_| StorageError::Corrupt)?;
                         if !allow(&this) {
                             break;
                         }
@@ -93,7 +131,7 @@ impl Leaves {
                         ..
                     } => {
                         let [lower_region, upper_region] =
-                            this.halves(dimension).ok_or(DiskError::Corrupt)?;
+                            this.halves(dimension).ok_or(StorageError::Corrupt)?;
                         if allow(&upper_region) {
                             self.stack.push(Frame::of(*upper, upper_region));
                         }
@@ -110,7 +148,7 @@ impl Leaves {
     }
 
     /// [`Step::Read`] で求めたページを読んだ結果 `read` を、求めた順に受け取る。失敗したら、以降は何も返さない。
-    fn supply(&mut self, read: Result<Vec<Box<Page>>, DiskError>) -> Result<(), DiskError> {
+    fn supply(&mut self, read: Result<Vec<Box<Page>>, StorageError>) -> Result<(), StorageError> {
         let nodes = read
             .and_then(|pages| pages.iter().map(|page| NodePage::read(page)).collect())
             .inspect_err(|_| self.stop())?;
@@ -128,15 +166,20 @@ impl Leaves {
     }
 
     /// `allow` を満たす領域だけを辿り、ページを `read` で読みながら次の葉まで進む。失敗したら、以降は何も返さない。
-    pub(super) async fn next(
+    pub(crate) async fn next<F>(
         &mut self,
         allow: impl Fn(&FlexId) -> bool,
-        mut read: impl AsyncFnMut(&[PageId]) -> Result<Vec<Box<Page>>, DiskError>,
-    ) -> Option<Result<(FlexId, EncodedValue), DiskError>> {
+        mut read: impl FnMut(Vec<PageId>) -> F,
+    ) -> Option<Result<(FlexId, EncodedValue), StorageError>>
+    where
+        // AsyncFnMut で受け取ると、呼び出し側の Future が Send であることを rustc が証明できず、
+        // Source::read_async で使えない。そのため Future を返す普通のクロージャを受け取る
+        F: Future<Output = Result<Vec<Box<Page>>, StorageError>>,
+    {
         loop {
             match self.step(&allow) {
                 Ok(Step::Read(pages)) => {
-                    if let Err(err) = self.supply(read(&pages).await) {
+                    if let Err(err) = self.supply(read(pages).await) {
                         return Some(Err(err));
                     }
                 }
@@ -148,11 +191,12 @@ impl Leaves {
     }
 
     /// [`next`](Self::next) と同じだが、ページを同期的に読む。
-    pub(super) fn next_sync(
+    #[cfg(feature = "disk")]
+    pub(crate) fn next_sync(
         &mut self,
         allow: impl Fn(&FlexId) -> bool,
-        mut read: impl FnMut(&[PageId]) -> Result<Vec<Box<Page>>, DiskError>,
-    ) -> Option<Result<(FlexId, EncodedValue), DiskError>> {
+        mut read: impl FnMut(&[PageId]) -> Result<Vec<Box<Page>>, StorageError>,
+    ) -> Option<Result<(FlexId, EncodedValue), StorageError>> {
         loop {
             match self.step(&allow) {
                 Ok(Step::Read(pages)) => {
@@ -168,7 +212,7 @@ impl Leaves {
     }
 
     /// 積んだものを捨て、以降は何も返さないようにする。
-    pub(super) fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.stack.clear();
     }
 }

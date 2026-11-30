@@ -1,13 +1,14 @@
 //! 使われていないページを詰め、生きているページを木の行きがけ順に並べ直す。
 
-use super::{FlexTreeCore, MetaPage, node::Node, node_page::NodePage};
-use crate::collection::disk::{DiskValue, page::Page, page::PageId};
-use crate::{DiskError, Error};
+use super::FlexTreeCore;
+use crate::collection::format::{DiskValue, MetaPage, Node, NodePage, Page, PageId};
+use crate::{Error, StorageError};
 use alloc::vec::Vec;
 use std::collections::{HashMap, HashSet};
 
 impl<V: DiskValue> FlexTreeCore<V> {
     pub async fn compact(&mut self) -> Result<(), Error> {
+        self.apply_buffer().await?;
         let roots = self.roots;
         let pages = self.live_pages_in_preorder().await?;
         self.roots = self.relocate(roots, &pages, self.file.len()).await?;
@@ -18,10 +19,11 @@ impl<V: DiskValue> FlexTreeCore<V> {
         self.file
             .truncate(meta_page_count + pages.len() as u64)
             .await?;
+        self.committed_len = self.file.len();
         Ok(())
     }
 
-    async fn live_pages_in_preorder(&self) -> Result<Vec<(PageId, Node)>, DiskError> {
+    async fn live_pages_in_preorder(&self) -> Result<Vec<(PageId, Node)>, StorageError> {
         let mut nodes = HashMap::new();
         let mut queued = HashSet::new();
         let mut frontier: Vec<PageId> = Vec::new();
@@ -69,7 +71,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
                     state.insert(page_id, Visit::Done);
                 }
                 Frame::Enter(page_id) => match state.get(&page_id) {
-                    Some(Visit::Active) => return Err(DiskError::Corrupt),
+                    Some(Visit::Active) => return Err(StorageError::Corrupt),
                     Some(Visit::Done) => {}
                     None => {
                         state.insert(page_id, Visit::Active);
@@ -93,7 +95,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
         roots: [Option<PageId>; 2],
         pages: &[(PageId, Node)],
         base: u64,
-    ) -> Result<[Option<PageId>; 2], DiskError> {
+    ) -> Result<[Option<PageId>; 2], StorageError> {
         let new_ids: HashMap<PageId, PageId> = pages
             .iter()
             .zip(base..)
@@ -113,7 +115,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
     }
 
     /// 書いたページを永続化し、今のルートを両方のメタページに書く。
-    async fn persist_both_meta_pages(&mut self) -> Result<(), DiskError> {
+    async fn persist_both_meta_pages(&mut self) -> Result<(), StorageError> {
         self.file.sync().await?;
         for _ in MetaPage::PAGE_IDS {
             self.write_meta(self.generation + 1).await?;
@@ -123,7 +125,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
 }
 
 impl Node {
-    fn for_each_ref_page(&mut self, f: &mut impl FnMut(&mut PageId)) {
+    pub(super) fn for_each_ref_page(&mut self, f: &mut impl FnMut(&mut PageId)) {
         match self {
             Node::RefPage { page_id, .. } => f(page_id),
             Node::Branch { lower, upper, .. } => {

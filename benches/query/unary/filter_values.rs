@@ -24,7 +24,7 @@ fn bench_filter_values(c: &mut Criterion) {
                         t.query()
                             .filter_values(move |v| *v >= t_val)
                             .get(..)
-                            .into_map()
+                            .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                             .unwrap()
                     },
                     BatchSize::SmallInput,

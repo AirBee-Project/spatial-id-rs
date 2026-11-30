@@ -5,7 +5,7 @@ docsrs = [
     "--no-deps",
     "--all-features",
     "--config",
-    "build.rustdocflags=['--cfg', 'docsrs']",
+    "build.rustdocflags=['--cfg', 'docsrs', '--cfg', 'local_doc_images']",
     "--config",
     "env.RUSTC_BOOTSTRAP='1'",
 ]

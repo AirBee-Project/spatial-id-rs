@@ -88,11 +88,12 @@ impl RelativeFlexId {
     }
 
     /// [`encode`](Self::encode) / [`decode`](Self::decode) が扱う固定長バイト列の長さ。
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
     pub(crate) const ENCODED_LEN: usize = 20;
 
     /// 自身を固定長バイト列に変換する。
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
+    #[cfg_attr(not(feature = "disk"), allow(dead_code))]
     pub(crate) fn encode(&self) -> [u8; Self::ENCODED_LEN] {
         let r = &self.0;
         let z = u32::from(ZoomLevel::MAX.get());
@@ -113,7 +114,7 @@ impl RelativeFlexId {
     }
 
     /// 固定長バイト列から [`RelativeFlexId`] を復元する（[`encode`](Self::encode) の逆変換）。
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
     pub(crate) fn decode(bytes: &[u8; Self::ENCODED_LEN]) -> Result<Self, Error> {
         let [fz, xz, yz, tz, ..] = *bytes;
         let index = u128::from_be_bytes(bytes[4..].try_into().unwrap());
@@ -142,7 +143,7 @@ impl From<ShortRelativeFlexId> for RelativeFlexId {
 }
 
 /// [`ShortRelativeFlexId::from_bits`] の逆。
-#[cfg(feature = "disk")]
+#[cfg(any(feature = "disk", feature = "http"))]
 impl From<ShortRelativeFlexId> for u16 {
     #[inline]
     fn from(short: ShortRelativeFlexId) -> u16 {
@@ -176,7 +177,7 @@ impl ShortRelativeFlexId {
     }
 
     /// `u16::from` の逆。深さの合計が [`Self::MAX_STEPS`] 段を超えるなら [`None`]。
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
     pub(crate) fn from_bits(bits: u16) -> Option<Self> {
         let short = ShortRelativeFlexId(bits);
         (short.zooms().into_iter().sum::<u8>() <= Self::MAX_STEPS).then_some(short)
@@ -277,7 +278,7 @@ mod tests {
         assert_eq!(rel.to_absolute(&ancestor).unwrap(), descendant);
     }
 
-    #[cfg(feature = "disk")]
+    #[cfg(any(feature = "disk", feature = "http"))]
     #[test]
     fn encode_round_trips() {
         let ancestor = FlexId::new(2, 1, 1, 0, 3, 5).unwrap();

@@ -1,6 +1,21 @@
 use crate::query::SafeValue;
 use crate::{Error, FlexId, SpatialIdMap};
 use alloc::boxed::Box;
+// wasm32 ではブラウザの fetch を包んだ列や Future が Send にならないので、Send を要求しない型に切り替える
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use futures_util::future::BoxFuture;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use futures_util::future::LocalBoxFuture as BoxFuture;
+#[cfg(not(target_arch = "wasm32"))]
+use futures_util::stream::BoxStream;
+#[cfg(target_arch = "wasm32")]
+use futures_util::stream::LocalBoxStream as BoxStream;
+
+/// [`Source::read_async`](crate::query::Source::read_async) が返す、要素を非同期に返す列。
+/// 要素の並びは [`QueryIter`] と同じく FlexId の Z-order 列である。
+///
+/// ネイティブでは `futures_util::stream::BoxStream`、wasm32 では [`Send`] を要求しない `LocalBoxStream` になる。
+pub type QueryStream<'a, V> = BoxStream<'a, Result<(FlexId, V), Error>>;
 
 /// 演算子の間を流れる `(FlexId, V)` の列。FlexId の Z-order 列である。
 pub struct QueryIter<'a, V>(Box<dyn Iterator<Item = Result<(FlexId, V), Error>> + Send + 'a>);

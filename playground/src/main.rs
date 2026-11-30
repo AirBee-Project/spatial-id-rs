@@ -1,16 +1,25 @@
-use spatial_id::collection::mem::SpatialIdMap;
-use spatial_id::query::Source;
+use futures_util::TryStreamExt;
+use spatial_id::{
+    collection::{http, mem},
+    query::{FalloffPattern, Source, merge_policy::Max},
+};
 
 #[tokio::main]
 async fn main() {
-    let json_str = tokio::fs::read_to_string("sample/riskmap/bldg_risk.json")
-        .await
-        .unwrap();
-    let table: SpatialIdMap<u32> = serde_json::from_str(&json_str).unwrap();
+    let map: mem::SpatialIdMap<u64> =
+        http::SpatialIdMap::<u64>::open("http://s3.airbee.jp/public/test.spi")
+            .await
+            .unwrap()
+            .query()
+            .extrude_f(25, 0, 50, Max)
+            .falloff_x(25, 100, None, FalloffPattern::Linear, Max)
+            .falloff_y(25, 100, None, FalloffPattern::Linear, Max)
+            .get(..)
+            .try_collect()
+            .await
+            .unwrap();
 
-    let result = table.query().shift_x(25, 10).get(..).into_map().unwrap();
+    let json_string = serde_json::to_string_pretty(&map).unwrap();
 
-    tokio::fs::write("output.json", serde_json::to_string(&result).unwrap())
-        .await
-        .unwrap();
+    std::fs::write("./output.json", json_string).unwrap()
 }

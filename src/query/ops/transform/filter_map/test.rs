@@ -20,7 +20,7 @@ fn map_sees_the_flex_id() {
         .query()
         .map(|id, _| id.single_ids().next().unwrap().x())
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let mut rows: alloc::vec::Vec<(u32, u32)> = out
@@ -42,7 +42,7 @@ fn filter_sees_the_flex_id_and_value() {
         .query()
         .filter(|id, v| *v > 10 && id.single_ids().all(|s| s.x() != 12))
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let rows: alloc::vec::Vec<(u32, i32)> = out
@@ -62,7 +62,7 @@ fn filter_map_drops_none_and_changes_the_type() {
             (v > 10).then(|| format!("{}:{v}", id.single_ids().next().unwrap().x()))
         })
         .get(..)
-        .into_map()
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
 
     let rows: alloc::vec::Vec<(u32, String)> = out
@@ -92,7 +92,8 @@ fn try_filter_map_transforms_and_propagates_error() {
             let x = id.single_ids().next().unwrap().x();
             Ok::<_, crate::Error>((v >= 15).then_some(x))
         })
-        .into_map()
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
     let mut xs: alloc::vec::Vec<u32> = ok_out.iter().map(|(_, v)| *v).collect();
     xs.sort();
@@ -110,7 +111,8 @@ fn try_filter_map_transforms_and_propagates_error() {
                 Ok(Some(v))
             }
         })
-        .into_map()
+        .get(..)
+        .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap_err();
 
     assert_eq!(

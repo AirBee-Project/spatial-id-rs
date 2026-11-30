@@ -1,11 +1,13 @@
 use super::SpatialIdMap;
-use crate::collection::{IdIter, disk::DiskValue, disk::core::Iter};
-use crate::query::{CancellationToken, QueryIter, SafeValue, Source};
+use crate::collection::{SpatialIdIter, disk::core::Iter, format::DiskValue};
+use crate::query::{
+    CancellationToken, QueryIter, QueryStream, ReadSync, SafeValue, Source, SyncSource,
+};
 use crate::{Error, RangeId};
 
 impl<'a, V: DiskValue> IntoIterator for &'a SpatialIdMap<V> {
     type Item = Result<(RangeId, V), Error>;
-    type IntoIter = IdIter<Iter<'a, V>>;
+    type IntoIter = SpatialIdIter<Iter<'a, V>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
@@ -14,12 +16,23 @@ impl<'a, V: DiskValue> IntoIterator for &'a SpatialIdMap<V> {
 
 impl<V: DiskValue + SafeValue + 'static> Source for SpatialIdMap<V> {
     type Value = V;
+    type Mode = ReadSync;
 
-    fn read_flex_ids<'a>(
+    fn read_async<'a>(
+        &'a self,
+        targets: &'a [RangeId],
+        token: &'a CancellationToken,
+    ) -> QueryStream<'a, V> {
+        self.inner.read_async(targets, token)
+    }
+}
+
+impl<V: DiskValue + SafeValue + 'static> SyncSource for SpatialIdMap<V> {
+    fn read<'a>(
         &'a self,
         targets: &[RangeId],
-        _token: &CancellationToken,
+        token: &CancellationToken,
     ) -> Result<QueryIter<'a, V>, Error> {
-        Ok(QueryIter::new(self.inner.get_overlapping_sync(targets)))
+        self.inner.read(targets, token)
     }
 }

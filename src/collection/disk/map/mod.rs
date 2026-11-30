@@ -1,5 +1,6 @@
-use crate::collection::IdIter;
-use crate::collection::disk::{DiskValue, core::EncodedValue, core::FlexTreeCore, core::Iter};
+use crate::collection::SpatialIdIter;
+use crate::collection::disk::{IoStats, core::FlexTreeCore, core::Iter};
+use crate::collection::format::{DiskValue, EncodedValue};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
 use core::iter::FusedIterator;
@@ -15,7 +16,7 @@ pub struct SpatialIdMap<V> {
 }
 
 impl<V: DiskValue> SpatialIdMap<V> {
-    /// [`DiskValue::encode`] が返せるバイト列の最大長。超える値を書き込むと [`DiskError::ValueTooLarge`](crate::DiskError::ValueTooLarge) になる。
+    /// [`DiskValue::encode`] が返せるバイト列の最大長。超える値を書き込むと [`StorageError::ValueTooLarge`](crate::StorageError::ValueTooLarge) になる。
     pub const MAX_VALUE_LEN: usize = EncodedValue::MAX_LEN;
 
     /// ファイルを開く。存在しなければ空のファイルを作る。
@@ -42,27 +43,27 @@ impl<V: DiskValue> SpatialIdMap<V> {
     pub async fn remove<T: SpatialId>(
         &mut self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let removed = self.inner.remove(target.flex_ids()).await?;
-        Ok(IdIter::new(removed.into_iter()))
+        Ok(SpatialIdIter::new(removed.into_iter()))
     }
 
     /// 指定した空間と重なる領域を、指定した空間との共通部分に切り取って値とともに返す。
     pub async fn get<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get(target.flex_ids()).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     /// [`get`](Self::get) と異なり切り取りを行わず、`target` と重なった空間IDと値をそのまま返す。
     pub async fn get_overlapping<T: SpatialId>(
         &self,
         target: T,
-    ) -> Result<IdIter<vec::IntoIter<(FlexId, V)>>, Error> {
+    ) -> Result<SpatialIdIter<vec::IntoIter<(FlexId, V)>>, Error> {
         let found = self.inner.get_overlapping([target]).await?;
-        Ok(IdIter::new(found.into_iter()))
+        Ok(SpatialIdIter::new(found.into_iter()))
     }
 
     pub async fn reconstructed_time_ranges(
@@ -105,8 +106,8 @@ impl<V: DiskValue> SpatialIdMap<V> {
     }
 
     /// マップに保持されているすべての空間と値のペアを、ページ単位で同期的に読み出しながら返す。
-    pub fn iter(&self) -> IdIter<Iter<'_, V>> {
-        IdIter::new(self.inner.iter())
+    pub fn iter(&self) -> SpatialIdIter<Iter<'_, V>> {
+        SpatialIdIter::new(self.inner.iter())
     }
 
     /// 保持している [`FlexId`] の総数を返す。
@@ -122,6 +123,16 @@ impl<V: DiskValue> SpatialIdMap<V> {
     /// マップが空かどうかを判定する。
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
+    }
+
+    /// 開いてからの I/O の累計を返す。
+    pub fn stats(&self) -> IoStats {
+        self.inner.stats()
+    }
+
+    /// ファイルの大きさ（バイト）を返す。どこからも参照されなくなったページも、[`compact`](Self::compact) するまでは含む。
+    pub fn file_size(&self) -> u64 {
+        self.inner.file_size()
     }
 
     /// マップのすべての値を削除する。永続化するには [`commit`](Self::commit) を呼ぶ。

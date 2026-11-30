@@ -1,4 +1,4 @@
-use crate::error::DiskError;
+use crate::error::StorageError;
 use alloc::boxed::Box;
 use zerocopy::{FromZeros, Immutable, IntoBytes, KnownLayout, TryFromBytes};
 
@@ -8,8 +8,8 @@ use zerocopy::{FromZeros, Immutable, IntoBytes, KnownLayout, TryFromBytes};
 pub(crate) struct PageId(pub(crate) u64);
 
 #[repr(C, align(4096))]
-#[derive(FromZeros)]
-pub(crate) struct Page(pub(super) [u8; Page::SIZE]);
+#[derive(Clone, FromZeros)]
+pub(crate) struct Page(pub(crate) [u8; Page::SIZE]);
 
 const _: () = assert!(align_of::<Page>() == Page::SIZE);
 
@@ -23,6 +23,16 @@ impl Page {
         Self::new_box_zeroed().unwrap_or_else(|_| {
             alloc::alloc::handle_alloc_error(core::alloc::Layout::new::<Self>())
         })
+    }
+
+    /// 先頭に `bytes` を写したページ。`bytes` が 1 ページに満たなければ残りをゼロのまま残すので、
+    /// チェックサムが合わずに [`StorageError::Corrupt`] になる。
+    #[cfg(feature = "http")]
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Box<Self> {
+        let mut page = Self::new();
+        let len = bytes.len().min(Self::SIZE);
+        page.0[..len].copy_from_slice(&bytes[..len]);
+        page
     }
 
     /// 先頭に `value` を書き、残りをゼロ埋めし、末尾にチェックサムを付与したページを生成する。
@@ -39,15 +49,15 @@ impl Page {
     /// 先頭を `T` として読み取る。チェックサムが一致しないか、`T` として不正なビット列ならエラーを返す。
     pub(crate) fn try_head_as<T: TryFromBytes + KnownLayout + Immutable>(
         &self,
-    ) -> Result<&T, DiskError> {
+    ) -> Result<&T, StorageError> {
         const { assert!(size_of::<T>() <= Page::CAPACITY) };
 
         if self.0[Self::CAPACITY..] != self.checksum().to_be_bytes() {
-            return Err(DiskError::Corrupt);
+            return Err(StorageError::Corrupt);
         }
         T::try_ref_from_prefix(&self.0[..Self::CAPACITY])
             .map(|(head, _)| head)
-            .map_err(|_| DiskError::Corrupt)
+            .map_err(|_| StorageError::Corrupt)
     }
 
     /// 全てのバイトが 0 かどうか。

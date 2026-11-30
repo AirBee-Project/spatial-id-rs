@@ -1,12 +1,12 @@
 use super::{Falloff, FalloffAxis, FalloffPattern};
 use crate::id::helpers::Side;
 use crate::query::Node;
-use crate::query::SafeValue;
 use crate::query::{Query, merge_policy::MergePolicy};
+use crate::query::{ReadMode, SafeValue};
 use core::convert::TryFrom;
 use core::ops::{Add, Div, Mul, Rem, Sub};
 
-impl<V: SafeValue + 'static> Query<V> {
+impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     fn falloff<Z: Into<u8>, P>(
         self,
         axis: FalloffAxis,
@@ -32,7 +32,7 @@ impl<V: SafeValue + 'static> Query<V> {
         }
         match Falloff::<P>::new(axis, z, radius, direction, pattern) {
             Ok(op) => self.wrap_unary(op),
-            Err(e) => Query(Node::Error(e)),
+            Err(e) => Query::new(Node::Error(e)),
         }
     }
 

@@ -1,4 +1,4 @@
-use crate::collection::{IdIter, disk::core::FlexTreeCore};
+use crate::collection::{SpatialIdIter, disk::IoStats, disk::core::FlexTreeCore};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::FusedIterator;
 use std::path::Path;
@@ -32,18 +32,20 @@ impl SpatialIdSet {
     pub async fn remove<S: SpatialId>(
         &mut self,
         target: S,
-    ) -> Result<IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error> {
+    ) -> Result<SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error>
+    {
         let removed = self.inner.remove(target.flex_ids()).await?;
-        Ok(IdIter::new(removed.into_iter().map(|(id, ())| id)))
+        Ok(SpatialIdIter::new(removed.into_iter().map(|(id, ())| id)))
     }
 
     /// 集合から指定した空間IDと重なる空間IDを切り出して返す。
     pub async fn get<S: SpatialId>(
         &self,
         target: S,
-    ) -> Result<IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error> {
+    ) -> Result<SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error>
+    {
         let found = self.inner.get(target.flex_ids()).await?;
-        Ok(IdIter::new(found.into_iter().map(|(id, ())| id)))
+        Ok(SpatialIdIter::new(found.into_iter().map(|(id, ())| id)))
     }
 
     /// 指定した空間IDと接触していたすべての空間IDを返す。
@@ -51,9 +53,10 @@ impl SpatialIdSet {
     pub async fn get_overlapping<S: SpatialId>(
         &self,
         target: S,
-    ) -> Result<IdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error> {
+    ) -> Result<SpatialIdIter<impl ExactSizeIterator<Item = FlexId> + FusedIterator + use<S>>, Error>
+    {
         let found = self.inner.get_overlapping([target]).await?;
-        Ok(IdIter::new(found.into_iter().map(|(id, ())| id)))
+        Ok(SpatialIdIter::new(found.into_iter().map(|(id, ())| id)))
     }
 
     /// 集合の内部にある [`FlexId`] の個数を返す。
@@ -114,6 +117,16 @@ impl SpatialIdSet {
     /// 集合が空かどうかを判定する。
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
+    }
+
+    /// 開いてからの I/O の累計を返す。
+    pub fn stats(&self) -> IoStats {
+        self.inner.stats()
+    }
+
+    /// ファイルの大きさ（バイト）を返す。どこからも参照されなくなったページも、[`compact`](Self::compact) するまでは含む。
+    pub fn file_size(&self) -> u64 {
+        self.inner.file_size()
     }
 
     /// 集合が保持するすべての空間IDを、ページ単位で同期的に読み出しながら返す。

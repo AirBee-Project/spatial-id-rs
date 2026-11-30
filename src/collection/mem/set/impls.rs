@@ -19,6 +19,19 @@ impl<S: SpatialId> Extend<S> for SpatialIdSet {
     }
 }
 
+/// 値が `()` の [`Query`](crate::query::Query) の結果を、集合に集められるようにする。
+impl<S: SpatialId> FromIterator<(S, ())> for SpatialIdSet {
+    fn from_iter<T: IntoIterator<Item = (S, ())>>(iter: T) -> Self {
+        iter.into_iter().map(|(id, ())| id).collect()
+    }
+}
+
+impl<S: SpatialId> Extend<(S, ())> for SpatialIdSet {
+    fn extend<T: IntoIterator<Item = (S, ())>>(&mut self, iter: T) {
+        self.extend(iter.into_iter().map(|(id, ())| id));
+    }
+}
+
 /// 空間ID列から [`SpatialIdSet`] を並列に構築する（`feature = "rayon"`）。
 ///
 /// [`SingleId`](crate::SingleId) / [`RangeId`](crate::RangeId) / [`FlexId`](crate::FlexId) のいずれの
