@@ -1,10 +1,8 @@
 use alloc::vec::Vec;
 
-#[cfg(feature = "geojson")]
-use crate::Ecef;
-use crate::geometry::plane::PlaneFrame;
 use crate::{
-    Coordinate, ExpandCoordinates, ExpandLines, ExpandTriangles, Line, Polygon, Triangle, Vec2,
+    Coordinate, Ecef, ExpandCoordinates, ExpandLines, ExpandTriangles, Line, Polygon, Triangle,
+    Vec2,
 };
 
 impl ExpandCoordinates for Polygon {
@@ -36,15 +34,26 @@ impl ExpandTriangles for Polygon {
             .into_iter();
         }
 
-        // 検証済みの Polygon は縮退していないので、許容誤差 0 で平面を求める。
-        let Ok((_, points_2d)) = PlaneFrame::with_projected(&self.vertices, 0.0) else {
-            return Vec::<Triangle>::new().into_iter();
-        };
-        let area_sign = if Vec2::signed_area(&points_2d) > 0.0 {
-            1.0
-        } else {
-            -1.0
-        };
+        // 計算用に全て ECEF に変換
+        let ecef_points: Vec<Ecef> = self.vertices.iter().map(|&c| c.into()).collect();
+
+        // 投影軸の決定
+        let (u_axis, v_axis) = get_projection_axes(&ecef_points);
+
+        // 2D投影
+        let points_2d: Vec<(f64, f64)> = ecef_points
+            .iter()
+            .map(|p| p.project_2d(u_axis, v_axis))
+            .collect();
+
+        // 回転方向の検知
+        let area = Vec2::signed_area(
+            &points_2d
+                .iter()
+                .map(|&(x, y)| Vec2::new(x, y))
+                .collect::<Vec<_>>(),
+        );
+        let area_sign = if area > 0.0 { 1.0 } else { -1.0 };
 
         // 耳切りループ
         let mut indices: Vec<usize> = (0..n).collect();
@@ -93,7 +102,6 @@ impl ExpandTriangles for Polygon {
 }
 
 /// Newell's Method による法線概算と投影軸の選択
-#[cfg(feature = "geojson")]
 pub(crate) fn get_projection_axes(pts: &[Ecef]) -> (usize, usize) {
     let mut nx = 0.0;
     let mut ny = 0.0;
@@ -123,12 +131,20 @@ pub(crate) fn get_projection_axes(pts: &[Ecef]) -> (usize, usize) {
     }
 }
 
-fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_sign: f64) -> bool {
+fn is_ear(
+    p: usize,
+    c: usize,
+    n: usize,
+    indices: &[usize],
+    pts: &[(f64, f64)],
+    area_sign: f64,
+) -> bool {
     let a = pts[p];
     let b = pts[c];
     let c_pt = pts[n];
 
-    let cross = (b - a).cross(c_pt - b);
+    // 2D外積 (z成分)
+    let cross = (b.0 - a.0) * (c_pt.1 - b.1) - (b.1 - a.1) * (c_pt.0 - b.0);
 
     // 凹判定
     if cross * area_sign <= -1e-10 {
@@ -147,12 +163,12 @@ fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_si
     true
 }
 
-fn is_point_in_triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
-    let area2 = 0.5 * (-b.y * c.x + a.y * (-b.x + c.x) + a.x * (b.y - c.y) + b.x * c.y);
+fn is_point_in_triangle(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
+    let area2 = 0.5 * (-b.1 * c.0 + a.1 * (-b.0 + c.0) + a.0 * (b.1 - c.1) + b.0 * c.1);
     if libm::fabs(area2) < 1e-12 {
         return false;
     }
-    let s = 1.0 / (2.0 * area2) * (a.y * c.x - a.x * c.y + (c.y - a.y) * p.x + (a.x - c.x) * p.y);
-    let t = 1.0 / (2.0 * area2) * (a.x * b.y - a.y * b.x + (a.y - b.y) * p.x + (b.x - a.x) * p.y);
+    let s = 1.0 / (2.0 * area2) * (a.1 * c.0 - a.0 * c.1 + (c.1 - a.1) * p.0 + (a.0 - c.0) * p.1);
+    let t = 1.0 / (2.0 * area2) * (a.0 * b.1 - a.1 * b.0 + (a.1 - b.1) * p.0 + (b.0 - a.0) * p.1);
     s > 0.0 && t > 0.0 && (1.0 - s - t) > 0.0
 }
