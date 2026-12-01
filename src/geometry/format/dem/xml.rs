@@ -1,9 +1,8 @@
-use alloc::borrow::Cow;
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use core::str::FromStr;
 
-use quick_xml::events::Event;
-use quick_xml::{Reader, XmlVersion};
+use xmlparser::{ElementEnd, Token, Tokenizer};
 
 use super::Dem;
 use crate::{Error, GeometryError};
@@ -21,18 +20,18 @@ const NO_ALTITUDE: f64 = -9999.0;
 
 #[derive(Default)]
 struct Values<'a> {
-    srs_name: Option<String>,
-    lower_corner: Option<Cow<'a, str>>,
-    upper_corner: Option<Cow<'a, str>>,
-    low: Option<Cow<'a, str>>,
-    high: Option<Cow<'a, str>>,
-    tuple_list: Option<Cow<'a, str>>,
-    order: Option<String>,
-    start_point: Option<Cow<'a, str>>,
+    srs_name: Option<&'a str>,
+    lower_corner: Option<&'a str>,
+    upper_corner: Option<&'a str>,
+    low: Option<&'a str>,
+    high: Option<&'a str>,
+    tuple_list: Option<&'a str>,
+    order: Option<&'a str>,
+    start_point: Option<&'a str>,
 }
 
 impl<'a> Values<'a> {
-    fn text(&mut self, path: &str) -> Option<&mut Option<Cow<'a, str>>> {
+    fn text(&mut self, path: &str) -> Option<&mut Option<&'a str>> {
         Some(match path {
             LOWER_CORNER => &mut self.lower_corner,
             UPPER_CORNER => &mut self.upper_corner,
@@ -52,63 +51,77 @@ impl FromStr for Dem {
     type Err = Error;
 
     fn from_str(xml: &str) -> Result<Self, Self::Err> {
-        let mut reader = Reader::from_str(xml);
-        reader.config_mut().expand_empty_elements = true;
-
+        // 開いている要素の接頭辞とローカル名。終了タグとの照合に使う。
+        let mut open: Vec<(&str, &str)> = Vec::new();
+        // 開いている要素のローカル名を `/` でつないだもの。
         let mut path = String::new();
         let mut values = Values::default();
 
-        loop {
-            match reader.read_event().map_err(invalid)? {
-                Event::Start(element) => {
+        for token in Tokenizer::from(xml) {
+            match token.map_err(invalid)? {
+                Token::ElementStart { prefix, local, .. } => {
                     if !path.is_empty() {
                         path.push('/');
                     }
-                    path.push_str(element.local_name().into_inner());
-
-                    let attribute = match path.as_str() {
-                        ENVELOPE => Some(("srsName", &mut values.srs_name)),
-                        SEQUENCE_RULE => Some(("order", &mut values.order)),
-                        _ => None,
-                    };
-
-                    if let Some((name, slot)) = attribute
-                        && let Some(attribute) = element.try_get_attribute(name).map_err(invalid)?
-                    {
-                        let value = attribute.normalized_value(XmlVersion::Explicit1_0);
-                        *slot = Some(value.map_err(invalid)?.into_owned());
-                    }
+                    path.push_str(local.as_str());
+                    open.push((prefix.as_str(), local.as_str()));
                 }
 
-                Event::End(_) => path.truncate(path.rfind('/').unwrap_or(0)),
+                Token::Attribute {
+                    prefix,
+                    local,
+                    value,
+                    ..
+                } => match (path.as_str(), prefix.as_str(), local.as_str()) {
+                    (ENVELOPE, "", "srsName") => values.srs_name = Some(value.as_str()),
+                    (SEQUENCE_RULE, "", "order") => values.order = Some(value.as_str()),
+                    _ => {}
+                },
 
-                Event::Text(text) => {
+                Token::ElementEnd {
+                    end: ElementEnd::Open,
+                    ..
+                } => {}
+
+                Token::ElementEnd { end, span } => {
+                    let opened = open.pop();
+
+                    // xmlparser は開始タグと終了タグの対応を調べない
+                    if let ElementEnd::Close(prefix, local) = end
+                        && opened != Some((prefix.as_str(), local.as_str()))
+                    {
+                        return Err(invalid(format!("unexpected end tag: {}", span.as_str())));
+                    }
+
+                    path.truncate(path.rfind('/').unwrap_or(0));
+                }
+
+                Token::Text { text } => {
                     if let Some(slot) = values.text(&path) {
                         if slot.is_some() {
                             return Err(invalid(format!("{path} has more than one value")));
                         }
 
-                        *slot = Some(text.into_inner());
+                        *slot = Some(text.as_str());
                     }
                 }
 
-                Event::GeneralRef(_) | Event::CData(_) if values.text(&path).is_some() => {
+                Token::Cdata { .. } if values.text(&path).is_some() => {
                     return Err(invalid(format!("{path} must be plain text")));
                 }
-
-                Event::Eof if !path.is_empty() => {
-                    return Err(invalid(format!("document ends inside {path}")));
-                }
-
-                Event::Eof => break,
 
                 _ => {}
             }
         }
 
+        // xmlparser は要素を閉じないまま文書が終わってもエラーにしない
+        if !path.is_empty() {
+            return Err(invalid(format!("document ends inside {path}")));
+        }
+
         let srs_name = required(values.srs_name, "srsName")?;
 
-        if !matches!(srs_name.as_str(), "fguuid:jgd2024.bl" | "fguuid:jgd2011.bl") {
+        if !matches!(srs_name, "fguuid:jgd2024.bl" | "fguuid:jgd2011.bl") {
             return Err(invalid(format!("unsupported srsName: {srs_name}")));
         }
 
@@ -173,7 +186,7 @@ fn required<T>(value: Option<T>, name: &str) -> Result<T, Error> {
     value.ok_or_else(|| invalid(format!("{name} is missing")))
 }
 
-fn pair<T: FromStr>(value: Option<Cow<'_, str>>, name: &str) -> Result<(T, T), Error> {
+fn pair<T: FromStr>(value: Option<&str>, name: &str) -> Result<(T, T), Error> {
     let text = required(value, name)?;
     let mut values = text.split_ascii_whitespace().map(str::parse::<T>);
 

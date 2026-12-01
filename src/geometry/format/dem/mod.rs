@@ -7,7 +7,6 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
-#[cfg(feature = "xml")]
 mod xml;
 
 /// 数値標高モデル（DEM）。経緯度の範囲を格子に分け、DEM構成点ごとに標高を持つ。

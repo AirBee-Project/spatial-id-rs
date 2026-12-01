@@ -356,7 +356,6 @@ mod cover_map {
     }
 }
 
-#[cfg(feature = "xml")]
 mod from_str {
     use super::*;
 
