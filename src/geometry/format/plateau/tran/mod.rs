@@ -33,7 +33,8 @@ use core::str::FromStr;
 use super::geometry::{LodSurfaces, Surfaces};
 use super::parser::Attribute;
 use super::{Element, Feature};
-use crate::{CoverSingleIds, Error, Polygon, SingleId, SpatialIdMap};
+use crate::geometry::format::HoledPolygon;
+use crate::{CoverSingleIds, Error, SingleId, SpatialIdMap};
 
 /// 交通の XML ファイル（`*_tran_*.gml`）全体。
 ///
@@ -76,7 +77,7 @@ impl FromStr for TranFile {
 #[derive(Debug, Clone)]
 pub struct Transportation {
     pub attribute: TranAttribute,
-    pub surfaces: Vec<Polygon>,
+    pub surfaces: Vec<HoledPolygon>,
 }
 
 /// PLATEAU の交通の属性。

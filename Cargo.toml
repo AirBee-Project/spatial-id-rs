@@ -41,8 +41,6 @@ rust-version = "1.95"
 [dependencies]
 # デフォルトで必要なもの
 hashbrown = "0.17.1"
-i_overlay = { version = "9.2.0", default-features = false, optional = true }
-i_triangle = { version = "0.51.0", default-features = false, optional = true }
 libm = "0.2.16"
 triomphe = { version = "0.1.17", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
@@ -73,13 +71,7 @@ rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = [
-    "dep:serde",
-    "dep:serde_json",
-    "dep:i_overlay",
-    "dep:i_triangle",
-    "dep:xmlparser",
-]
+unstable = ["dep:serde", "dep:serde_json", "dep:xmlparser"]
 disk = [
     "std",
     "unstable",

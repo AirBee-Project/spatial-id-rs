@@ -41,7 +41,7 @@ fn tran_reads_road_and_keeps_parent_attributes() {
     assert_eq!(roads[0].attribute.function, Some(TranFunction::Carriageway));
     // LOD3 の TrafficArea の面だけが使われる。
     assert_eq!(roads[0].surfaces.len(), 1);
-    assert_eq!(roads[0].surfaces[0].vertices().len(), 3);
+    assert_eq!(roads[0].surfaces[0].exterior().vertices().len(), 3);
 }
 
 #[test]
@@ -51,9 +51,9 @@ fn tran_excludes_holes() {
 
     let surfaces = &file.transportations[0].surfaces;
     assert_eq!(surfaces.len(), 1);
-    assert_eq!(surfaces[0].vertices().len(), 4);
+    assert_eq!(surfaces[0].exterior().vertices().len(), 4);
     assert_eq!(surfaces[0].holes().len(), 1);
-    assert_eq!(surfaces[0].holes()[0].len(), 4);
+    assert_eq!(surfaces[0].holes()[0].vertices().len(), 4);
 
     // 高さ 0 の面は f の境界上にあるので、水平位置 (x, y) だけで比べる。
     let xy: Vec<(u32, u32)> = file
