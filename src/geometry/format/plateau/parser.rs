@@ -5,6 +5,8 @@ use xmlparser::{ElementEnd, StrSpan, Token, Tokenizer};
 
 use super::Element;
 use super::geometry::{Lod, LodSurfaces};
+use crate::geometry::Epsilon;
+use crate::geometry::format::HoledPolygon;
 use crate::{Coordinate, Error, GeometryError, Polygon};
 
 /// 要素の木に入れない名前空間。形状と外観は座標やテクスチャの量が多く、属性ではないため。
@@ -309,13 +311,21 @@ impl<'a, A: Attribute> Parser<'a, A> {
         self.rings.push(points);
     }
 
-    /// 最初のリングだけを外周として使い、穴は無視する。面として無効なら捨てる。
+    /// 最初のリングが外周、残りが穴。面として無効なリングは使わない。
     fn push_polygon(&mut self) {
         let Some(lod) = self.lod else { return };
-        let mut rings = core::mem::take(&mut self.rings).into_iter();
-        let Some(Ok(polygon)) = rings.next().map(Polygon::new) else {
+        let mut rings = core::mem::take(&mut self.rings)
+            .into_iter()
+            .map(Polygon::new);
+        let Some(Ok(outer)) = rings.next() else {
             return;
         };
+        let holes: Vec<Polygon> = rings.filter_map(Result::ok).collect();
+        // 実データの穴は外周の平面から 0.2 mm ほどずれるので、既定の許容誤差（1 µm）では収まりと判定されない
+        let epsilon = Epsilon::from_meters(1e-3).expect("1 mm は有効な許容誤差");
+        // 外周からはみ出す穴などがあれば、穴のない面として覆い、覆い漏れを避ける
+        let polygon = HoledPolygon::new_epsilon(outer.clone(), holes, epsilon)
+            .unwrap_or_else(|_| HoledPolygon::from_exterior(outer));
         self.lods.push(lod, polygon);
     }
 }

@@ -32,9 +32,8 @@ use core::str::FromStr;
 use super::geometry::{LodSurfaces, Surfaces};
 use super::parser::Attribute;
 use super::{Element, Feature};
-use crate::{
-    CoverRangeIds, CoverSingleIds, Error, Polygon, RangeId, SingleId, Solid, SpatialIdMap,
-};
+use crate::geometry::format::HoledPolygon;
+use crate::{CoverRangeIds, CoverSingleIds, Error, RangeId, SingleId, Solid, SpatialIdMap};
 
 /// 建築物の XML ファイル（`*_bldg_*.gml`）全体。
 ///
@@ -83,7 +82,7 @@ pub enum BldgShape {
     /// 閉じた立体。内部まで覆う。
     Solid(Solid),
     /// どの LOD でも閉じた立体にならなかった建築物の、最も高い LOD の面。
-    Surfaces(Vec<Polygon>),
+    Surfaces(Vec<HoledPolygon>),
 }
 
 impl BldgShape {
@@ -95,7 +94,9 @@ impl BldgShape {
             if highest.is_none() {
                 highest = Some(polygons.clone());
             }
-            if let Ok(solid) = Solid::new(polygons) {
+            if let Ok(solid) =
+                Solid::new(polygons.into_iter().map(|p| p.exterior().clone()).collect())
+            {
                 return Self::Solid(solid);
             }
         }

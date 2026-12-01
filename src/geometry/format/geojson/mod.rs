@@ -2,16 +2,14 @@ use ::geojson::{Feature, GeoJson, Geometry, GeometryValue, Position};
 use alloc::vec::Vec;
 use hashbrown::HashSet;
 
+use super::HoledPolygon;
 use crate::{
     Coordinate, CoverSingleIds, Epsilon, Error, GeometryError, Line, Point, Polygon, SingleId,
     SpatialIdMap,
 };
 
-mod projected_ring;
 #[cfg(test)]
 mod test;
-
-use projected_ring::ProjectedRing;
 
 /// GeoJSON の全ジオメトリが覆う空間IDを求める。
 ///
@@ -276,28 +274,7 @@ fn cover_polygon(rings: &[Vec<Position>], z: u8) -> Result<HashSet<SingleId>, Er
         return Ok(HashSet::new());
     }
 
-    let mut ids: HashSet<SingleId> = exterior.cover_single_ids(z)?.collect();
-    let mut projected = None;
-    for (index, hole) in polygons.enumerate() {
-        let vertices = hole.vertices();
-        let Some(&first) = vertices.first() else {
-            continue;
-        };
-        let projected = projected.get_or_insert_with(|| ProjectedRing::new(exterior.vertices()));
-        if !projected.contains_ring(vertices, Epsilon::DEFAULT.as_meters()) {
-            return Err(GeometryError::HoleOutsideExterior { index }.into());
-        }
-
-        let mut closed = vertices.clone();
-        closed.push(first);
-        let boundary: HashSet<SingleId> = Line::cover_polyline(&closed, z)?.collect();
-        for id in hole.cover_single_ids(z)? {
-            if !boundary.contains(&id) {
-                ids.remove(&id);
-            }
-        }
-    }
-    Ok(ids)
+    HoledPolygon::new_epsilon(exterior, polygons.collect(), Epsilon::DEFAULT)?.cover_single_ids(z)
 }
 
 impl TryFrom<&Position> for Coordinate {

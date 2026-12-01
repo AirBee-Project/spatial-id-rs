@@ -1,5 +1,6 @@
 ---
 source: src/geometry/format/plateau/bldg/sample_test.rs
+assertion_line: 82
 expression: "counts_snapshot(file.buildings.iter().map(|b| &b.attribute),\nfile.cover_single_ids_with_value(Z).unwrap(), typed,)"
 input_file: sample/plateau/bldg/39272565_bldg_6697_op.gml
 ---
@@ -24,7 +25,7 @@ BldgAttribute { gml_id: "bldg_0185f7d5-9fd4-46e5-a0aa-32584bec11db", uro_buildin
 BldgAttribute { gml_id: "bldg_01894a96-f877-4861-a5b7-4e9f7236e495", uro_building_id: "47201-bldg-8828", uro_city_code: "47201", class_code: "3002", measured_height: Some(12.2), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 32 IDs,
 BldgAttribute { gml_id: "bldg_01acba3f-5152-4ed0-a33b-5b6f03383a00", uro_building_id: "47201-bldg-944", uro_city_code: "47201", class_code: "3001", measured_height: Some(4.7), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 16 IDs,
 BldgAttribute { gml_id: "bldg_01b991fc-1ec9-4ad1-9f4e-15fd3f6da434", uro_building_id: "47201-bldg-8349", uro_city_code: "47201", class_code: "3002", measured_height: Some(21.5), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 154 IDs,
-BldgAttribute { gml_id: "bldg_01c17aa5-4fd0-437e-9f42-c3a6b5723a8b", uro_building_id: "47201-bldg-58836", uro_city_code: "47201", class_code: "3002", measured_height: Some(13.3), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 766 IDs,
+BldgAttribute { gml_id: "bldg_01c17aa5-4fd0-437e-9f42-c3a6b5723a8b", uro_building_id: "47201-bldg-58836", uro_city_code: "47201", class_code: "3002", measured_height: Some(13.3), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 754 IDs,
 BldgAttribute { gml_id: "bldg_01d2201a-6294-4b80-9362-062ad432e75c", uro_building_id: "47201-bldg-63684", uro_city_code: "47201", class_code: "3001", measured_height: Some(11.6), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 44 IDs,
 BldgAttribute { gml_id: "bldg_01f1c25f-f144-41cc-97d5-91706978444c", uro_building_id: "47201-bldg-57764", uro_city_code: "47201", class_code: "3002", measured_height: Some(7.1), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 39 IDs,
 BldgAttribute { gml_id: "bldg_023dda3a-8487-4399-8066-e86a96723fb0", uro_building_id: "47201-bldg-60369", uro_city_code: "47201", class_code: "3001", measured_height: Some(10.3), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 36 IDs,
@@ -905,7 +906,7 @@ BldgAttribute { gml_id: "bldg_65a80111-261a-4a42-8884-b2c00523aec7", uro_buildin
 BldgAttribute { gml_id: "bldg_65b284a8-8c85-438b-ad39-4f62809637eb", uro_building_id: "47201-bldg-58152", uro_city_code: "47201", class_code: "3002", measured_height: Some(9.0), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 60 IDs,
 BldgAttribute { gml_id: "bldg_65bd8150-ac46-4cb6-90a8-c0280255e02b", uro_building_id: "47201-bldg-5035", uro_city_code: "47201", class_code: "3001", measured_height: Some(9.2), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 34 IDs,
 BldgAttribute { gml_id: "bldg_65c848b0-5bab-4b89-a215-70f3a31151da", uro_building_id: "47201-bldg-57565", uro_city_code: "47201", class_code: "3002", measured_height: Some(12.3), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 28 IDs,
-BldgAttribute { gml_id: "bldg_6620d6eb-a492-4bc8-a234-f8a4cdc4f95a", uro_building_id: "47201-bldg-58703", uro_city_code: "47201", class_code: "3001", measured_height: Some(16.2), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 273 IDs,
+BldgAttribute { gml_id: "bldg_6620d6eb-a492-4bc8-a234-f8a4cdc4f95a", uro_building_id: "47201-bldg-58703", uro_city_code: "47201", class_code: "3001", measured_height: Some(16.2), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 271 IDs,
 BldgAttribute { gml_id: "bldg_6625ce02-e2d5-43a9-a556-8980140e6d5d", uro_building_id: "47201-bldg-920", uro_city_code: "47201", class_code: "3001", measured_height: Some(2.6), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 8 IDs,
 BldgAttribute { gml_id: "bldg_6626390a-423d-40d1-9c23-584894ab3cd0", uro_building_id: "47201-bldg-10063", uro_city_code: "47201", class_code: "3002", measured_height: Some(10.7), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 30 IDs,
 BldgAttribute { gml_id: "bldg_663c0343-c420-42c0-a152-e9d029e046f2", uro_building_id: "47201-bldg-8180", uro_city_code: "47201", class_code: "3002", measured_height: Some(13.1), lod1_height_type: Some(2), uro_prefecture_code: Some("47"), usage: None } - 84 IDs,
