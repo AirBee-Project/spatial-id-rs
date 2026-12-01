@@ -1,4 +1,6 @@
-use crate::collection::format::{DiskValue, EncodedValue, Leaves, MetaPage, Page, PageId};
+use crate::collection::format::{
+    DiskValue, EncodedValue, Leaves, MetaPage, Page, PageCache, PageId,
+};
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
 use crate::query::{CancellationToken, QueryStream, ReadAsync, SafeValue, Source};
@@ -17,8 +19,8 @@ pub(super) struct RemoteTree<V> {
     /// 開いたときのファイルの `ETag`。読むたびに `If-Match` で送り、置き換えに気づけるようにする。
     etag: Option<HeaderValue>,
     roots: [Option<PageId>; 2],
-    /// 読んだページ。中身は [`etag`](Self::etag) の版に固定されるので、捨てずに使い回す。
-    cache: Mutex<HashMap<PageId, Box<Page>>>,
+    /// 読んだページ。中身は [`etag`](Self::etag) の版に固定されるので、無効化せずに使い回す。
+    cache: Mutex<PageCache>,
     value: PhantomData<fn() -> V>,
 }
 
@@ -207,9 +209,9 @@ impl<V: DiskValue> RemoteTree<V> {
     /// 近いページを 1 つの Range にまとめ、離れた Range は並行に読む。
     async fn read_pages(&self, ids: Vec<PageId>) -> Result<Vec<Box<Page>>, StorageError> {
         let mut pages: HashMap<_, _> = {
-            let cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
             ids.iter()
-                .filter_map(|id| Some((*id, cache.get(id)?.clone())))
+                .filter_map(|id| Some((*id, cache.get(*id)?)))
                 .collect()
         };
         let mut missing: Vec<u64> = ids

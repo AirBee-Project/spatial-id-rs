@@ -1,12 +1,12 @@
-use crate::collection::format::{Page, PageId};
+use super::{Page, PageId};
 use alloc::boxed::Box;
 use core::fmt;
 use std::collections::{BTreeMap, HashMap};
 
-/// 最近使ったページから順に残す、ページの LRU キャッシュ。まだファイルに書いていないページも預かる。
+/// 最近使ったページから順に残す、ページの LRU キャッシュ。disk では、まだファイルに書いていないページも預かる。
 ///
-/// 書いたページの中身はファイルと同じに保つ。ページを変えるのは書き込みと切り詰めだけで、どちらも
-/// [`PagedFile`](super::io::PagedFile) がここへ伝えるので、別に無効化しなくてよい。
+/// 書いたページの中身はファイルと同じに保つ。disk でページを変えるのは書き込みと切り詰めだけで、どちらも
+/// `PagedFile` がここへ伝えるので、別に無効化しなくてよい。
 #[derive(Default)]
 pub(crate) struct PageCache {
     /// ページと、最後に使った時刻。
@@ -52,7 +52,10 @@ impl PageCache {
             self.pages.remove(&oldest);
         }
     }
+}
 
+#[cfg(feature = "disk")]
+impl PageCache {
     /// まだファイルに書いていない `page` を `id` のページとして預かる。
     pub(crate) fn stage(&mut self, id: PageId, page: Box<Page>) {
         self.staged.insert(id, page);

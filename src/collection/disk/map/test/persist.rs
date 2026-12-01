@@ -77,3 +77,30 @@ async fn rejects_file_of_other_value_type() {
         Err(Error::Storage(StorageError::Incompatible))
     ));
 }
+
+/// 辿る範囲のページを階層ごとにまとめて読むので、往復はページの数より十分少ない。
+#[compio::test]
+async fn reads_pages_in_few_round_trips() {
+    let file = TempFile::new();
+    let mut disk = DiskMap::<u32>::open(&file.0).await.unwrap();
+    for x in 0..100 {
+        for y in 0..100 {
+            disk.insert(SingleId::new(10, 0, x, y).unwrap(), x * 100 + y)
+                .await
+                .unwrap();
+        }
+    }
+    disk.commit().await.unwrap();
+    disk.close().await.unwrap();
+
+    let disk = DiskMap::<u32>::open(&file.0).await.unwrap();
+    let before = disk.stats();
+    assert_eq!(disk.count().await.unwrap(), 10_000);
+    let after = disk.stats();
+    let page_reads = after.page_reads - before.page_reads;
+    let round_trips = after.round_trips - before.round_trips;
+    assert!(
+        round_trips * 4 < page_reads,
+        "{round_trips} 回で {page_reads} ページ"
+    );
+}

@@ -2,13 +2,20 @@ use super::{DiskValue, Page, PageId};
 use super::{EncodedValue, Node, NodePage};
 use crate::id::flex_id::ops::OverlapTargets;
 use crate::{Error, FlexId, RangeId, StorageError};
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
 use futures_util::{Stream, stream};
 
 /// 木の葉（値を持つ領域）を Z-order 昇順に辿る途中の状態。ページの読み方（同期・非同期）は呼び出し側が決める。
+///
+/// 葉を返す前に、辿る範囲の先のページを階層ごとにまとめて読んでおく。1ページずつ辿り着いてから読むと、
+/// ページの深さではなくページの数だけ往復が続くため。
 pub(crate) struct Leaves {
-    /// pop で次に辿るものが出るよう積む。ページは辿り着くまで読まない。
+    /// pop で次に辿るものが出るよう積む。
     stack: Vec<Frame>,
+    /// 先に読んだページの Node。スタックの [`Frame::Page`] が辿り着いたときに取り出す。
+    ahead: BTreeMap<PageId, Node>,
+    /// 次に読む、先のページと領域。
+    lookahead: Vec<(PageId, FlexId)>,
 }
 
 enum Frame {
@@ -30,12 +37,15 @@ impl Frame {
 enum Step {
     /// 値を持つ領域と、その値。
     Leaf(FlexId, EncodedValue),
-    /// 先へ進むのに要るページ。読んだ Node を同じ順に [`Leaves::supply`] で渡す。
-    Read(Vec<PageId>),
+    /// 先へ進むのに要るページと領域。読んだ Node を同じ順に [`Leaves::supply`] で渡す。
+    Read(Vec<(PageId, FlexId)>),
     Done,
 }
 
 impl Leaves {
+    /// 先に読んで手元に持っておくページの数の上限。広い範囲を辿るときに、辿り終えるまでの全ページを持たないようにする。
+    const LOOKAHEAD_PAGES: usize = 1024;
+
     /// `targets` と重なる領域だけを辿るための判定。全体が対象なら [`None`] を返し、Node ごとの交差判定を省いて全件を辿らせる。
     pub(crate) fn overlap_targets(targets: &[RangeId]) -> Option<OverlapTargets> {
         (!targets.contains(&RangeId::WHOLE)).then(|| OverlapTargets::new(targets.iter().copied()))
@@ -80,7 +90,11 @@ impl Leaves {
             .rev()
             .filter_map(|(root, region)| allow(&region).then_some(Frame::Page(root?, region)))
             .collect();
-        Leaves { stack }
+        Leaves {
+            stack,
+            ahead: BTreeMap::new(),
+            lookahead: Vec::new(),
+        }
     }
 
     /// `allow` を満たす領域だけを辿り、次の葉か、読む必要のあるページまで進む。失敗したら、以降は何も返さない。
@@ -93,22 +107,33 @@ impl Leaves {
     }
 
     fn walk(&mut self, allow: impl Fn(&FlexId) -> bool) -> Result<Step, StorageError> {
+        if !self.lookahead.is_empty() {
+            return Ok(Step::Read(core::mem::take(&mut self.lookahead)));
+        }
         while let Some(frame) = self.stack.pop() {
             let (mut node, mut this) = match frame {
                 Frame::Node(node, region) => (node, region),
-                Frame::Page(..) => {
-                    self.stack.push(frame);
-                    // 積んであるページをまとめて読ませ、読み込みを並行に進める
-                    let pages = self
-                        .stack
-                        .iter()
-                        .filter_map(|frame| match frame {
-                            Frame::Page(page_id, _) => Some(*page_id),
-                            Frame::Node(..) => None,
-                        })
-                        .collect();
-                    return Ok(Step::Read(pages));
-                }
+                Frame::Page(page_id, region) => match self.ahead.remove(&page_id) {
+                    Some(node) => (node, region),
+                    None => {
+                        self.stack.push(frame);
+                        // 積んであるページをまとめて読ませ、読み込みを並行に進める。先に辿るものほど先読みを優先するため、pop の順に並べる
+                        let pages = self
+                            .stack
+                            .iter()
+                            .rev()
+                            .filter_map(|frame| match frame {
+                                Frame::Page(page_id, region)
+                                    if !self.ahead.contains_key(page_id) =>
+                                {
+                                    Some((*page_id, *region))
+                                }
+                                _ => None,
+                            })
+                            .collect();
+                        return Ok(Step::Read(pages));
+                    }
+                },
             };
             loop {
                 match node {
@@ -147,22 +172,60 @@ impl Leaves {
         Ok(Step::Done)
     }
 
-    /// [`Step::Read`] で求めたページを読んだ結果 `read` を、求めた順に受け取る。失敗したら、以降は何も返さない。
-    fn supply(&mut self, read: Result<Vec<Box<Page>>, StorageError>) -> Result<(), StorageError> {
-        let nodes = read
+    /// [`Step::Read`] で求めた `pages` を読んだ結果 `read` を、求めた順に受け取る。
+    /// 読んだページの先にある `allow` を満たすページを、次に読むよう控える。失敗したら、以降は何も返さない。
+    fn supply(
+        &mut self,
+        pages: Vec<(PageId, FlexId)>,
+        read: Result<Vec<Box<Page>>, StorageError>,
+        allow: impl Fn(&FlexId) -> bool,
+    ) -> Result<(), StorageError> {
+        let nodes: Vec<Node> = read
             .and_then(|pages| pages.iter().map(|page| NodePage::read(page)).collect())
             .inspect_err(|_| self.stop())?;
-        let pages = self
-            .stack
-            .iter_mut()
-            .filter(|frame| matches!(frame, Frame::Page(..)));
-        for (frame, node) in pages.zip::<Vec<Node>>(nodes) {
-            let Frame::Page(_, region) = *frame else {
-                unreachable!()
-            };
-            *frame = Frame::Node(node, region);
+        for ((page_id, region), node) in pages.into_iter().zip(nodes) {
+            self.look_ahead(&node, region, &allow);
+            self.ahead.insert(page_id, node);
         }
         Ok(())
+    }
+
+    /// 領域 `region` の `node` から `allow` を満たす領域だけを辿り、行き着いた [`Node::RefPage`] を次に読むよう控える。
+    ///
+    /// 壊れた Node は辿るのをやめるだけにする。辿り着いたときに [`walk`](Self::walk) が失敗を返すため。
+    fn look_ahead(&mut self, node: &Node, region: FlexId, allow: &impl Fn(&FlexId) -> bool) {
+        match node {
+            Node::Value(_) => {}
+            Node::RefPage { page_id, .. } => {
+                if self.ahead.len() + self.lookahead.len() < Self::LOOKAHEAD_PAGES
+                    && !self.ahead.contains_key(page_id)
+                {
+                    self.lookahead.push((*page_id, region));
+                }
+            }
+            Node::Skip { path, child } => {
+                if let Ok(this) = path.to_absolute(&region)
+                    && allow(&this)
+                {
+                    self.look_ahead(child, this, allow);
+                }
+            }
+            Node::Branch {
+                dimension,
+                lower,
+                upper,
+                ..
+            } => {
+                let Some(halves) = region.halves(*dimension) else {
+                    return;
+                };
+                for (child, this) in [lower, upper].into_iter().zip(halves) {
+                    if allow(&this) {
+                        self.look_ahead(child, this, allow);
+                    }
+                }
+            }
+        }
     }
 
     /// `allow` を満たす領域だけを辿り、ページを `read` で読みながら次の葉まで進む。失敗したら、以降は何も返さない。
@@ -179,7 +242,8 @@ impl Leaves {
         loop {
             match self.step(&allow) {
                 Ok(Step::Read(pages)) => {
-                    if let Err(err) = self.supply(read(pages).await) {
+                    let ids = pages.iter().map(|(page_id, _)| *page_id).collect();
+                    if let Err(err) = self.supply(pages, read(ids).await, &allow) {
                         return Some(Err(err));
                     }
                 }
@@ -200,7 +264,8 @@ impl Leaves {
         loop {
             match self.step(&allow) {
                 Ok(Step::Read(pages)) => {
-                    if let Err(err) = self.supply(read(&pages)) {
+                    let ids: Vec<_> = pages.iter().map(|(page_id, _)| *page_id).collect();
+                    if let Err(err) = self.supply(pages, read(&ids), &allow) {
                         return Some(Err(err));
                     }
                 }
@@ -214,5 +279,7 @@ impl Leaves {
     /// 積んだものを捨て、以降は何も返さないようにする。
     pub(crate) fn stop(&mut self) {
         self.stack.clear();
+        self.ahead.clear();
+        self.lookahead.clear();
     }
 }

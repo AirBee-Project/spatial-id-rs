@@ -1,6 +1,5 @@
 //! ファイル上で空間IDを保持・操作するコレクション。
 
-mod cache;
 mod core;
 mod io;
 mod map;
