@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          features=("std" "std,rayon" "std,random,temporal_id" "std,rayon,random,temporal_id" "std,json" "std,unstable")
+          features=("std" "std,rayon" "std,random,temporal_id" "std,rayon,random,temporal_id" "std,unstable")
           for feature in "${features[@]}"; do
             cargo nextest run -p spatial-id --locked --no-default-features --features "$feature"
           done

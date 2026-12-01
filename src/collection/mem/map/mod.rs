@@ -5,7 +5,6 @@ use alloc::collections::BTreeSet;
 use core::hash::Hash;
 use core::iter::FusedIterator;
 use core::ops::RangeBounds;
-#[cfg(feature = "json")]
 pub(crate) mod json;
 #[cfg(feature = "rayon")]
 pub(crate) mod par;
