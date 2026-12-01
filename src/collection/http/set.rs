@@ -14,6 +14,8 @@ pub struct SpatialIdSet {
 impl SpatialIdSet {
     /// `url` のファイルを開く。最初のコミットより前のファイルは開けない。
     ///
+    /// 読んだページは、最近使ったものから 16 MiB まで持ち、読み直さない。
+    ///
     /// 開いたファイルどうしで接続を使い回す、既定の [`Client`] で読む。
     /// タイムアウトやヘッダーを変えるときは [`open_with_client`](Self::open_with_client) を使う。
     pub async fn open(url: impl IntoUrl) -> Result<Self, Error> {

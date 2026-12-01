@@ -1,4 +1,4 @@
-use super::cache::PageCache;
+use crate::collection::format::PageCache;
 use crate::collection::format::{Page, PageId};
 use crate::error::StorageError;
 use alloc::{boxed::Box, vec::Vec};
