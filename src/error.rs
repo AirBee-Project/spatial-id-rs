@@ -120,6 +120,15 @@ pub enum GeometryError {
 
     /// GeoJSON の Polygon の穴が外周の内側に収まっていないことを示す。`index` は内周リングの位置（0 始まり）。
     HoleOutsideExterior { index: usize },
+
+    /// DEM の標高の個数 `count` が、格子の大きさ `width` × `height` と一致しないことを示す。
+    DemSizeMismatch {
+        width: usize,
+        height: usize,
+        count: usize,
+    },
+
+    /// XML として読めないことを示す。依存クレートの型を公開しないよう、内容は文字列で持つ。
     #[cfg(feature = "unstable")]
     InvalidXml { message: String },
 }
@@ -326,6 +335,17 @@ impl fmt::Display for GeometryError {
             }
             GeometryError::HoleOutsideExterior { index } => {
                 write!(f, "Polygon hole {} is not inside the exterior ring", index)
+            }
+            GeometryError::DemSizeMismatch {
+                width,
+                height,
+                count,
+            } => {
+                write!(
+                    f,
+                    "DEM has {} altitudes, but a {} x {} grid requires width * height",
+                    count, width, height
+                )
             }
             #[cfg(feature = "unstable")]
             GeometryError::InvalidXml { message } => write!(f, "invalid XML: {}", message),
