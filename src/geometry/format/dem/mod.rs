@@ -12,6 +12,9 @@ mod tests;
 mod xml;
 
 /// 数値標高モデル（DEM）。経緯度の範囲を格子に分け、DEM構成点ごとに標高を持つ。
+///
+/// 国土地理院の[基盤地図情報ダウンロードサービス](https://service.gsi.go.jp/kiban/)から、数値標高モデルの XML を入手できる。
+/// ダウンロードは無償だが、利用者登録が必要である。ZIP を展開した XML を 1 ファイルずつ [`str::parse`] に渡して読み込む。
 // ```
 // let dem = Dem::new(35.0, 139.0, 35.0002, 139.0004, 2, 2, altitudes).unwrap();
 // let ids: Vec<_> = dem.cover_range_ids(25).unwrap().collect();
