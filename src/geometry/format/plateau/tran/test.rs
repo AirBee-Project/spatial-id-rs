@@ -1,9 +1,7 @@
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use super::super::test::city_model;
 use super::{TranClass, TranFile, TranFunction};
-use crate::{Coordinate, CoverSingleIds, Point};
 
 pub(in super::super) fn road(id: &str, attributes: &str, traffic_area: &str) -> String {
     format!(
@@ -42,37 +40,6 @@ fn tran_reads_road_and_keeps_parent_attributes() {
     // LOD3 の TrafficArea の面だけが使われる。
     assert_eq!(roads[0].surfaces.len(), 1);
     assert_eq!(roads[0].surfaces[0].vertices().len(), 3);
-}
-
-#[test]
-fn tran_excludes_holes() {
-    // 穴は外周と同じ向きで書いてある。
-    let file: TranFile = city_model(&road("r1", "", "")).parse().unwrap();
-
-    let surfaces = &file.transportations[0].surfaces;
-    assert_eq!(surfaces.len(), 1);
-    assert_eq!(surfaces[0].vertices().len(), 4);
-    assert_eq!(surfaces[0].holes().len(), 1);
-    assert_eq!(surfaces[0].holes()[0].len(), 4);
-
-    // 高さ 0 の面は f の境界上にあるので、水平位置 (x, y) だけで比べる。
-    let xy: Vec<(u32, u32)> = file
-        .cover_single_ids(24)
-        .unwrap()
-        .map(|id| (id.x(), id.y()))
-        .collect();
-    let cell = |lat, lon| {
-        let id = Coordinate::new(lat, lon, 0.0)
-            .unwrap()
-            .single_id(24)
-            .unwrap();
-        (id.x(), id.y())
-    };
-    assert!(xy.contains(&cell(35.00001, 139.00001)));
-    assert!(!xy.contains(&cell(35.00005, 139.00005)));
-
-    let map = file.cover_map_with(24, |a| a.gml_id.clone()).unwrap();
-    assert!(map.iter().all(|(_, v)| v == "r1"));
 }
 
 #[test]

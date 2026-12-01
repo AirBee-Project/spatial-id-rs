@@ -1,6 +1,6 @@
 ---
 source: src/geometry/format/plateau/tran/sample_test.rs
-expression: "counts_snapshot(file.transportations.iter().map(|t| &t.attribute),\nfile.cover_single_ids_with_value(TRAN_Z).unwrap(),)"
+expression: "counts_snapshot(file.transportations.iter().map(|t| &t.attribute),\nfile.cover_single_ids_with_value(Z).unwrap(), typed,)"
 input_file: sample/plateau/tran/39272533_tran_6697_op.gml
 ---
 TranAttribute { gml_id: "tran_0027141b-6711-4e6d-b86c-2eed1619012e", class: None, function: Some(Other("9020")), usage: None } - 35 IDs,
@@ -187,7 +187,7 @@ TranAttribute { gml_id: "tran_24d2a88e-7d08-482d-aa22-b89b43df07ab", class: None
 TranAttribute { gml_id: "tran_253109c8-2221-40ef-bdeb-5e1ac193ed86", class: None, function: Some(Other("9020")), usage: None } - 55 IDs,
 TranAttribute { gml_id: "tran_2535d7c3-50c1-4479-abf3-19a2b27e5169", class: None, function: Some(Other("9020")), usage: None } - 6 IDs,
 TranAttribute { gml_id: "tran_253e627d-fe7f-4680-ad59-2fb46546ffdd", class: None, function: Some(Other("9020")), usage: None } - 64 IDs,
-TranAttribute { gml_id: "tran_25ed06f3-2ec4-4dff-89d4-d4350e8cb0f5", class: None, function: Some(Other("9020")), usage: None } - 140 IDs,
+TranAttribute { gml_id: "tran_25ed06f3-2ec4-4dff-89d4-d4350e8cb0f5", class: None, function: Some(Other("9020")), usage: None } - 158 IDs,
 TranAttribute { gml_id: "tran_26309ee2-4ca9-4a1f-be07-b35cee19b18c", class: None, function: Some(Other("9020")), usage: None } - 4 IDs,
 TranAttribute { gml_id: "tran_2672e561-f8e3-429b-a56f-4741902042b3", class: None, function: Some(Other("9020")), usage: None } - 23 IDs,
 TranAttribute { gml_id: "tran_27046b06-39a2-485a-9ab9-1781fcfe87a9", class: None, function: Some(Other("9020")), usage: None } - 26 IDs,
@@ -655,7 +655,7 @@ TranAttribute { gml_id: "tran_896b65f9-6b9f-4877-8581-ee2029f50019", class: None
 TranAttribute { gml_id: "tran_89acf500-8e40-48e2-bba3-3bf8e72fd0f2", class: None, function: Some(Other("9020")), usage: None } - 8 IDs,
 TranAttribute { gml_id: "tran_89ade7d7-c982-4a36-a032-d3a029e48075", class: None, function: Some(Other("3")), usage: None } - 44 IDs,
 TranAttribute { gml_id: "tran_89d1c234-eb99-45b2-85de-46403b2fcc34", class: None, function: Some(Other("3")), usage: None } - 160 IDs,
-TranAttribute { gml_id: "tran_8a3b9425-6441-4132-8f8a-e4cd5788b237", class: None, function: Some(Other("9020")), usage: None } - 416 IDs,
+TranAttribute { gml_id: "tran_8a3b9425-6441-4132-8f8a-e4cd5788b237", class: None, function: Some(Other("9020")), usage: None } - 418 IDs,
 TranAttribute { gml_id: "tran_8a5260e9-2299-49c1-876e-56351f03b02d", class: None, function: Some(Other("9020")), usage: None } - 51 IDs,
 TranAttribute { gml_id: "tran_8a58b851-a6e1-47bc-9993-cd3df272a330", class: None, function: Some(Other("9020")), usage: None } - 39 IDs,
 TranAttribute { gml_id: "tran_8af1f7a4-4df1-4aac-bf34-fbeda3728360", class: None, function: Some(Other("9020")), usage: None } - 74 IDs,
