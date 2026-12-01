@@ -1,8 +1,8 @@
-//! この機能を利用するには、JSON文字列への変換・復元を行うためにユーザー側のプロジェクトで `serde_json` を追加する必要があります。
+//! JSON文字列への変換・復元を行うには、ユーザー側のプロジェクトで `serde_json` を追加する必要があります。
 //!
 //! ```toml
 //! [dependencies]
-//! spatial-id = { version = "0.1", features = ["unstable"] }
+//! spatial-id = "0.1"
 //! serde_json = "1"
 //! ```
 

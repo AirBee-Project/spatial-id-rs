@@ -274,11 +274,10 @@ for (id, v) in map.flat_single_ids(None) {
 
 # JSON への保存と復元
 
-`unstable` feature を有効にすると、`SpatialIdSet` と `SpatialIdMap` を [空間ID JSON スキーマ](https://airbee-project.github.io/schemas/json/v1.0.json) の形式で読み書きできる。
+`SpatialIdSet` と `SpatialIdMap` を [空間ID JSON スキーマ](https://airbee-project.github.io/schemas/json/v1.0.json) の形式で読み書きできる。
 `serde` に対応しているので、`serde_json` でそのまま文字列にできる。
 
 ```rust
-# #[cfg(feature = "unstable")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use spatial_id::collection::mem::SpatialIdMap;
 use spatial_id::SingleId;
@@ -295,8 +294,6 @@ for (id, v) in restored.flat_single_ids(None) {
 }
 # Ok(())
 # }
-# #[cfg(not(feature = "unstable"))]
-# fn main() {}
 ```
 
 ```console

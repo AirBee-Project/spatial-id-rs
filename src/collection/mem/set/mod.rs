@@ -4,7 +4,6 @@ use crate::{AllowedIntervals, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::{FusedIterator, Map};
 pub(crate) mod convert;
 pub(crate) mod impls;
-#[cfg(feature = "unstable")]
 pub(crate) mod json;
 pub(crate) mod ops;
 #[cfg(test)]
