@@ -1,30 +1,13 @@
 use alloc::vec::Vec;
 
-#[cfg(feature = "geojson")]
-use crate::Ecef;
-use crate::geometry::plane::PlaneFrame;
-#[cfg(feature = "unstable")]
-use i_triangle::float::triangulatable::Triangulatable;
-
+use super::ring_plane::signed_area;
 use crate::{
-    Coordinate, ExpandCoordinates, ExpandLines, ExpandTriangles, Line, Polygon, Triangle, Vec2,
+    Coordinate, Ecef, ExpandCoordinates, ExpandLines, ExpandTriangles, Line, Polygon, Triangle,
 };
 
 impl ExpandCoordinates for Polygon {
     fn expand_coordinates(&self) -> impl Iterator<Item = Coordinate> {
-        #[cfg(feature = "unstable")]
-        {
-            self.vertices
-                .iter()
-                .chain(self.holes.iter().flatten())
-                .copied()
-                .collect::<Vec<_>>()
-                .into_iter()
-        }
-        #[cfg(not(feature = "unstable"))]
-        {
-            self.vertices.clone().into_iter()
-        }
+        self.vertices.clone().into_iter()
     }
 }
 
@@ -42,11 +25,6 @@ impl ExpandTriangles for Polygon {
             return Vec::<Triangle>::new().into_iter();
         }
 
-        #[cfg(feature = "unstable")]
-        if !self.holes.is_empty() {
-            return self.triangulate_with_holes().into_iter();
-        }
-
         if n == 3 {
             return vec![Triangle::new([
                 self.vertices[0],
@@ -56,15 +34,21 @@ impl ExpandTriangles for Polygon {
             .into_iter();
         }
 
-        // 検証済みの Polygon は縮退していないので、許容誤差 0 で平面を求める。
-        let Ok((_, points_2d)) = PlaneFrame::with_projected(&self.vertices, 0.0) else {
-            return Vec::<Triangle>::new().into_iter();
-        };
-        let area_sign = if Vec2::signed_area(&points_2d) > 0.0 {
-            1.0
-        } else {
-            -1.0
-        };
+        // 計算用に全て ECEF に変換
+        let ecef_points: Vec<Ecef> = self.vertices.iter().map(|&c| c.into()).collect();
+
+        // 投影軸の決定
+        let (u_axis, v_axis) = get_projection_axes(&ecef_points);
+
+        // 2D投影
+        let points_2d: Vec<(f64, f64)> = ecef_points
+            .iter()
+            .map(|p| p.project_2d(u_axis, v_axis))
+            .collect();
+
+        // 回転方向の検知
+        let area = signed_area(&points_2d);
+        let area_sign = if area > 0.0 { 1.0 } else { -1.0 };
 
         // 耳切りループ
         let mut indices: Vec<usize> = (0..n).collect();
@@ -112,44 +96,7 @@ impl ExpandTriangles for Polygon {
     }
 }
 
-#[cfg(feature = "unstable")]
-impl Polygon {
-    /// 穴付きポリゴンを 2D 平面へ投影し、`i_triangle` で三角形分割して 3D `Triangle` 列を返す。
-    fn triangulate_with_holes(&self) -> Vec<Triangle> {
-        let Ok((frame, mut outer)) = PlaneFrame::with_projected(&self.vertices, 0.0) else {
-            return Vec::new();
-        };
-        Vec2::ensure_ccw(&mut outer);
-
-        let mut contours: Vec<Vec<[f64; 2]>> = Vec::with_capacity(1 + self.holes.len());
-        contours.push(outer.into_iter().map(|p| [p.x, p.y]).collect());
-        for hole in &self.holes {
-            let mut pts: Vec<Vec2> = hole.iter().map(|&c| frame.project(c)).collect();
-            Vec2::ensure_ccw(&mut pts);
-            contours.push(pts.into_iter().rev().map(|p| [p.x, p.y]).collect());
-        }
-
-        let tri = contours.triangulate_as::<i64>().to_triangulation::<usize>();
-        let Ok(coords) = tri
-            .points
-            .into_iter()
-            .map(|[x, y]| frame.unproject(Vec2::new(x, y)))
-            .collect::<Result<Vec<_>, _>>()
-        else {
-            return Vec::new();
-        };
-
-        tri.indices
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|&[a, b, c]| Triangle::new([coords[a], coords[b], coords[c]]))
-            .collect()
-    }
-}
-
 /// Newell's Method による法線概算と投影軸の選択
-#[cfg(feature = "geojson")]
 pub(crate) fn get_projection_axes(pts: &[Ecef]) -> (usize, usize) {
     let mut nx = 0.0;
     let mut ny = 0.0;
@@ -179,16 +126,27 @@ pub(crate) fn get_projection_axes(pts: &[Ecef]) -> (usize, usize) {
     }
 }
 
-fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_sign: f64) -> bool {
+fn is_ear(
+    p: usize,
+    c: usize,
+    n: usize,
+    indices: &[usize],
+    pts: &[(f64, f64)],
+    area_sign: f64,
+) -> bool {
     let a = pts[p];
     let b = pts[c];
     let c_pt = pts[n];
 
-    let cross = (b - a).cross(c_pt - b);
+    // 2D外積 (z成分)
+    let cross = (b.0 - a.0) * (c_pt.1 - b.1) - (b.1 - a.1) * (c_pt.0 - b.0);
+
+    // 凹判定
     if cross * area_sign <= -1e-10 {
         return false;
     }
 
+    // 包含判定
     for &idx in indices {
         if idx == p || idx == c || idx == n {
             continue;
@@ -200,12 +158,12 @@ fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_si
     true
 }
 
-fn is_point_in_triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
-    let area2 = (b - a).cross(c - a);
+fn is_point_in_triangle(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
+    let area2 = 0.5 * (-b.1 * c.0 + a.1 * (-b.0 + c.0) + a.0 * (b.1 - c.1) + b.0 * c.1);
     if libm::fabs(area2) < 1e-12 {
         return false;
     }
-    let s = (p - a).cross(c - a) / area2;
-    let t = (b - a).cross(p - a) / area2;
+    let s = 1.0 / (2.0 * area2) * (a.1 * c.0 - a.0 * c.1 + (c.1 - a.1) * p.0 + (a.0 - c.0) * p.1);
+    let t = 1.0 / (2.0 * area2) * (a.0 * b.1 - a.1 * b.0 + (a.1 - b.1) * p.0 + (b.0 - a.0) * p.1);
     s > 0.0 && t > 0.0 && (1.0 - s - t) > 0.0
 }

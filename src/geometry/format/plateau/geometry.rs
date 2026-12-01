@@ -3,7 +3,8 @@
 use alloc::vec::Vec;
 use hashbrown::HashSet;
 
-use crate::{CoverSingleIds, Error, Polygon, SingleId};
+use crate::geometry::format::HoledPolygon;
+use crate::{Error, SingleId};
 
 /// 読み取る LOD。LOD0 は足跡や屋根の輪郭で立体にならないため扱わない。
 #[derive(Debug, Clone, Copy)]
@@ -23,10 +24,10 @@ impl Lod {
 
 /// 地物 1 件の、LOD ごとの面。
 #[derive(Debug, Clone, Default)]
-pub(super) struct LodSurfaces([Vec<Polygon>; Lod::COUNT]);
+pub(super) struct LodSurfaces([Vec<HoledPolygon>; Lod::COUNT]);
 
 impl LodSurfaces {
-    pub(super) fn push(&mut self, lod: Lod, polygon: Polygon) {
+    pub(super) fn push(&mut self, lod: Lod, polygon: HoledPolygon) {
         self.0[lod.0].push(polygon);
     }
 
@@ -35,7 +36,7 @@ impl LodSurfaces {
     }
 
     /// 面を持つ LOD の面を、LOD の高い順に返す。
-    pub(super) fn highest_first(self) -> impl Iterator<Item = Vec<Polygon>> {
+    pub(super) fn highest_first(self) -> impl Iterator<Item = Vec<HoledPolygon>> {
         self.0
             .into_iter()
             .rev()
@@ -45,7 +46,7 @@ impl LodSurfaces {
 
 /// 面の集まり。面だけを覆い、内部は覆わない。
 #[derive(Clone, Copy)]
-pub(super) struct Surfaces<'a>(pub(super) &'a [Polygon]);
+pub(super) struct Surfaces<'a>(pub(super) &'a [HoledPolygon]);
 
 impl Surfaces<'_> {
     /// 隣り合う面は境界の ID を共有するので、重複を除く。
