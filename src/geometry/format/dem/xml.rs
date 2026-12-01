@@ -18,6 +18,12 @@ const START_POINT: &str = "Dataset/DEM/coverage/coverageFunction/GridFunction/st
 
 const NO_ALTITUDE: f64 = -9999.0;
 
+/// 読み込む格子の DEM 構成点の上限。
+///
+/// 基盤地図情報ダウンロードデータファイル仕様書第5.3版に基づいて上限を設定。
+/// ファイル: https://service.gsi.go.jp/kiban/contents/screen/basismap/documents/FGD_DLFileSpecV5.3.pdf
+const MAX_POINTS: usize = 1125 * 750;
+
 #[derive(Default)]
 struct Values<'a> {
     srs_name: Option<&'a str>,
@@ -133,11 +139,12 @@ impl FromStr for Dem {
         }
 
         let (high_x, high_y) = pair::<usize>(values.high, "high")?;
-        let size = high_x.checked_add(1).zip(high_y.checked_add(1));
-        let Some((width, height, count)) = size.and_then(|(w, h)| Some((w, h, w.checked_mul(h)?)))
-        else {
-            return Err(invalid("high is too large"));
-        };
+        let (width, height) = (high_x.saturating_add(1), high_y.saturating_add(1));
+        let count = width.saturating_mul(height);
+
+        if count > MAX_POINTS {
+            return Err(invalid(format!("grid has more than {MAX_POINTS} points")));
+        }
 
         let order = required(values.order, "order")?;
 
