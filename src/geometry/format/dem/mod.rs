@@ -5,6 +5,8 @@ use crate::{
     SpatialIdMap, ZoomLevel,
 };
 
+#[cfg(all(test, feature = "std"))]
+mod sample_test;
 #[cfg(test)]
 mod tests;
 mod xml;
