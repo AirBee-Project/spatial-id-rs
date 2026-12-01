@@ -72,10 +72,10 @@ std = []
 rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
+json = ["dep:serde", "dep:serde_json"]
 # 破壊的な変更があり得るAPI
 unstable = [
-    "dep:serde",
-    "dep:serde_json",
+    "json",
     "dep:i_overlay",
     "dep:i_triangle",
     "dep:xmlparser",
@@ -257,7 +257,7 @@ required-features = ["disk"]
 
 [[example]]
 name = "map_json"
-required-features = ["unstable"]
+required-features = ["json"]
 
 [[example]]
 name = "riskmap"

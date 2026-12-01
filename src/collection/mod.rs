@@ -9,7 +9,7 @@ mod format;
 #[cfg(feature = "http")]
 pub mod http;
 mod iter;
-#[cfg(feature = "unstable")]
+#[cfg(feature = "json")]
 pub(crate) mod json;
 pub mod mem;
 pub(crate) mod time_reconstruct;

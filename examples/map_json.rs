@@ -2,7 +2,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! spatial-id = { version = "0.1", features = ["unstable"] }
+//! spatial-id = { version = "0.1", features = ["json"] }
 //! serde_json = "1"
 //! ```
 
