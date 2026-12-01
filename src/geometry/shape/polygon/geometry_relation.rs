@@ -3,28 +3,13 @@ use alloc::vec::Vec;
 #[cfg(feature = "geojson")]
 use crate::Ecef;
 use crate::geometry::plane::PlaneFrame;
-#[cfg(feature = "unstable")]
-use i_triangle::float::triangulatable::Triangulatable;
-
 use crate::{
     Coordinate, ExpandCoordinates, ExpandLines, ExpandTriangles, Line, Polygon, Triangle, Vec2,
 };
 
 impl ExpandCoordinates for Polygon {
     fn expand_coordinates(&self) -> impl Iterator<Item = Coordinate> {
-        #[cfg(feature = "unstable")]
-        {
-            self.vertices
-                .iter()
-                .chain(self.holes.iter().flatten())
-                .copied()
-                .collect::<Vec<_>>()
-                .into_iter()
-        }
-        #[cfg(not(feature = "unstable"))]
-        {
-            self.vertices.clone().into_iter()
-        }
+        self.vertices.clone().into_iter()
     }
 }
 
@@ -40,11 +25,6 @@ impl ExpandTriangles for Polygon {
         let n = self.vertices.len();
         if n < 3 {
             return Vec::<Triangle>::new().into_iter();
-        }
-
-        #[cfg(feature = "unstable")]
-        if !self.holes.is_empty() {
-            return self.triangulate_with_holes().into_iter();
         }
 
         if n == 3 {
@@ -112,42 +92,6 @@ impl ExpandTriangles for Polygon {
     }
 }
 
-#[cfg(feature = "unstable")]
-impl Polygon {
-    /// 穴付きポリゴンを 2D 平面へ投影し、`i_triangle` で三角形分割して 3D `Triangle` 列を返す。
-    fn triangulate_with_holes(&self) -> Vec<Triangle> {
-        let Ok((frame, mut outer)) = PlaneFrame::with_projected(&self.vertices, 0.0) else {
-            return Vec::new();
-        };
-        Vec2::ensure_ccw(&mut outer);
-
-        let mut contours: Vec<Vec<[f64; 2]>> = Vec::with_capacity(1 + self.holes.len());
-        contours.push(outer.into_iter().map(|p| [p.x, p.y]).collect());
-        for hole in &self.holes {
-            let mut pts: Vec<Vec2> = hole.iter().map(|&c| frame.project(c)).collect();
-            Vec2::ensure_ccw(&mut pts);
-            contours.push(pts.into_iter().rev().map(|p| [p.x, p.y]).collect());
-        }
-
-        let tri = contours.triangulate_as::<i64>().to_triangulation::<usize>();
-        let Ok(coords) = tri
-            .points
-            .into_iter()
-            .map(|[x, y]| frame.unproject(Vec2::new(x, y)))
-            .collect::<Result<Vec<_>, _>>()
-        else {
-            return Vec::new();
-        };
-
-        tri.indices
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|&[a, b, c]| Triangle::new([coords[a], coords[b], coords[c]]))
-            .collect()
-    }
-}
-
 /// Newell's Method による法線概算と投影軸の選択
 #[cfg(feature = "geojson")]
 pub(crate) fn get_projection_axes(pts: &[Ecef]) -> (usize, usize) {
@@ -185,10 +129,13 @@ fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_si
     let c_pt = pts[n];
 
     let cross = (b - a).cross(c_pt - b);
+
+    // 凹判定
     if cross * area_sign <= -1e-10 {
         return false;
     }
 
+    // 包含判定
     for &idx in indices {
         if idx == p || idx == c || idx == n {
             continue;
@@ -201,11 +148,11 @@ fn is_ear(p: usize, c: usize, n: usize, indices: &[usize], pts: &[Vec2], area_si
 }
 
 fn is_point_in_triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
-    let area2 = (b - a).cross(c - a);
+    let area2 = 0.5 * (-b.y * c.x + a.y * (-b.x + c.x) + a.x * (b.y - c.y) + b.x * c.y);
     if libm::fabs(area2) < 1e-12 {
         return false;
     }
-    let s = (p - a).cross(c - a) / area2;
-    let t = (b - a).cross(p - a) / area2;
+    let s = 1.0 / (2.0 * area2) * (a.y * c.x - a.x * c.y + (c.y - a.y) * p.x + (a.x - c.x) * p.y);
+    let t = 1.0 / (2.0 * area2) * (a.x * b.y - a.y * b.x + (a.y - b.y) * p.x + (b.x - a.x) * p.y);
     s > 0.0 && t > 0.0 && (1.0 - s - t) > 0.0
 }
