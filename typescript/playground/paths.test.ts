@@ -1,22 +1,18 @@
-import ts from "typescript";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Windows の file URL は "/E:/..." になるので、先頭の "/" を外してファイルパスにする
-const fileOf = (relative: string) =>
-  decodeURIComponent(new URL(relative, import.meta.url).pathname).replace(
-    /^\/(\w:)/,
-    "$1",
-  );
+const readText = (relative: string) =>
+  readFileSync(new URL(relative, import.meta.url), "utf8");
 
-const pkg = JSON.parse(ts.sys.readFile(fileOf("../package.json")) ?? "") as {
+const pkg = JSON.parse(readText("../package.json")) as {
   name: string;
   exports: Record<string, { "spatial-id-source": string }>;
 };
-const { config } = ts.readConfigFile(
-  fileOf("./tsconfig.json"),
-  ts.sys.readFile,
-);
-const paths = config.compilerOptions.paths as Record<string, string[]>;
+const tsconfig = JSON.parse(
+  readText("./tsconfig.json").replace(/^\s*\/\/.*$/gm, ""),
+) as {
+  compilerOptions: { paths: Record<string, string[]> };
+};
 
 describe("playground の paths", () => {
   it("package.json の exports と同じサブパスを同じソースへ対応づける", () => {
@@ -26,6 +22,6 @@ describe("playground の paths", () => {
         [target["spatial-id-source"].replace(/^\.\//, "../")],
       ]),
     );
-    expect(paths).toEqual(fromExports);
+    expect(tsconfig.compilerOptions.paths).toEqual(fromExports);
   });
 });
