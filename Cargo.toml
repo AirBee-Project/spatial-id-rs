@@ -11,7 +11,7 @@ keywords = ["spatial-id", "geospatial", "gis", "spatiotemporal", "ouranos"]
 categories = ["science::geo", "data-structures", "no-std"]
 # docs/images は rustdoc が GitHub 上の画像を参照するため同梱しない（src/lib.rs の doc_image! を参照）
 exclude = [
-    "/sample",
+    "/assets",
     "/playground",
     "/docs/images",
     "/.github",

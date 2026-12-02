@@ -1,4 +1,4 @@
-//! 過去に不具合が出た建築物の実データ（`sample/plateau/bldg`）のスナップショット。
+//! 過去に不具合が出た建築物の実データ（`assets/plateau/bldg`）のスナップショット。
 
 use alloc::vec::Vec;
 use std::fs::File;
@@ -47,7 +47,7 @@ fn bldg(path: &Path) -> BldgFile {
 
 #[test]
 fn bldg_single() {
-    glob!("../../../../../sample/plateau/bldg", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/bldg", "*.gml", |path| {
         let file = bldg(path);
         insta::assert_snapshot!(ids_snapshot(file.cover_single_ids(Z).unwrap()));
     });
@@ -55,7 +55,7 @@ fn bldg_single() {
 
 #[test]
 fn bldg_range() {
-    glob!("../../../../../sample/plateau/bldg", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/bldg", "*.gml", |path| {
         let file = bldg(path);
         insta::assert_snapshot!(ids_snapshot(file.cover_range_ids(Z).unwrap()));
     });
@@ -63,7 +63,7 @@ fn bldg_range() {
 
 #[test]
 fn bldg_range_expands_to_single() {
-    glob!("../../../../../sample/plateau/bldg", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/bldg", "*.gml", |path| {
         let file = bldg(path);
         let single: HashSet<SingleId> = file.cover_single_ids(Z).unwrap().collect();
         let range: HashSet<SingleId> = file
@@ -77,7 +77,7 @@ fn bldg_range_expands_to_single() {
 
 #[test]
 fn bldg_single_with_attr() {
-    glob!("../../../../../sample/plateau/bldg", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/bldg", "*.gml", |path| {
         let file = bldg(path);
         insta::assert_snapshot!(counts_snapshot(
             file.buildings.iter().map(|b| &b.attribute),
@@ -89,7 +89,7 @@ fn bldg_single_with_attr() {
 
 #[test]
 fn bldg_range_with_attr() {
-    glob!("../../../../../sample/plateau/bldg", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/bldg", "*.gml", |path| {
         let file = bldg(path);
         insta::assert_snapshot!(counts_snapshot(
             file.buildings.iter().map(|b| &b.attribute),

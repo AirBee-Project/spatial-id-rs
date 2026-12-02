@@ -78,7 +78,7 @@ let risk = bldg_risk
     .collect::<Result<SpatialIdMap<_>, _>>()?;
 ```
 
-サンプルデータ（`sample/riskmap/`）で実際に動かせます。結果は `riskmap.json` に出力されます。
+サンプルデータ（`assets/riskmap/`）で実際に動かせます。結果は `riskmap.json` に出力されます。
 
 ```sh
 cargo run --release --example riskmap --features unstable

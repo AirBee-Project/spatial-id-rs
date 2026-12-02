@@ -263,7 +263,7 @@ println!("{values:?}");
 # ドローンのリスクマップを作る
 
 最後に、ここまでの演算を組み合わせる。
-リポジトリの `sample/riskmap/` にある、道路（`tran_risk.json`）と建物（`bldg_risk.json`）のリスク値を使う。
+リポジトリの `assets/riskmap/` にある、道路（`tran_risk.json`）と建物（`bldg_risk.json`）のリスク値を使う。
 
 1. 道路と建物のそれぞれを高さ方向へ押し出し、水平方向へ減衰させながら広げる。
 2. 2つを重ね合わせる。
@@ -279,8 +279,8 @@ use spatial_id::query::{FalloffPattern, Source};
 let load = |path: &str| -> Result<SpatialIdMap<u32>, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
 };
-let tran = load("sample/riskmap/tran_risk.json")?;
-let bldg = load("sample/riskmap/bldg_risk.json")?;
+let tran = load("assets/riskmap/tran_risk.json")?;
+let bldg = load("assets/riskmap/bldg_risk.json")?;
 
 let tran_risk = tran
     .query()
