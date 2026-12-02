@@ -25,11 +25,11 @@ let range = RangeId::new(24, [0, 3], [14900274, 14900277], [6602553, 6602555])?;
 let id = SingleId::new(12, 0, 3638, 1614)?.time_with(1800, 809712)?;
 ```
 
-時間を扱うかどうかは `temporal_id` feature で切り替えます（[詳細](docs/temporal-id-feature.md)）。
+時間を扱うかどうかは `temporal_id` feature で切り替えます（[詳細](https://github.com/AirBee-Project/spatial-id-rs/blob/main/docs/temporal-id-feature.md)）。
 
 ## 図形から空間IDへの高精度な変換
 
-![球と、それが覆う空間ID](docs/images/sphere_cover.jpg)
+![球と、それが覆う空間ID](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/sphere_cover.jpg)
 
 ```rust
 use spatial_id::geometry::{Coordinate, CoverSingleIds, Sphere};
@@ -43,19 +43,19 @@ let set = sphere.cover_set(25)?;                             // ズームレベ�
 
 |                      `Coordinate`                      |                         `Line`                         |
 | :----------------------------------------------------: | :----------------------------------------------------: |
-|  <img src="docs/images/point_cover.jpg" width="360">   |   <img src="docs/images/line_cover.jpg" width="360">   |
+|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/point_cover.jpg" width="360">   |   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/line_cover.jpg" width="360">   |
 |                     **`Triangle`**                     |                     **`Polygon`**                      |
-| <img src="docs/images/triangle_cover.jpg" width="360"> | <img src="docs/images/polygon_cover.jpg" width="360">  |
+| <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/triangle_cover.jpg" width="360"> | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/polygon_cover.jpg" width="360">  |
 |                      **`Solid`**                       |                     **`Cylinder`**                     |
-|  <img src="docs/images/solid_cover.jpg" width="360">   | <img src="docs/images/cylinder_cover.jpg" width="360"> |
+|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/solid_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/cylinder_cover.jpg" width="360"> |
 |                       **`Tube`**                       |                 **`geojson::GeoJson`**                 |
-|   <img src="docs/images/tube_cover.jpg" width="360">   | <img src="docs/images/geojson_cover.jpg" width="360">  |
+|   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/tube_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/geojson_cover.jpg" width="360">  |
 
 ## 時空間データの加工
 
 例えば、道路と建物のリスク値を、それぞれ押し出して拡散させ、1枚のリスクマップに重ね合わせることができます。
 
-![Query の処理の流れ](docs/images/riskmap_flow.jpg)
+![Query の処理の流れ](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/riskmap_flow.jpg)
 
 ```rust
 let tran_risk = tran
@@ -81,12 +81,13 @@ let risk = bldg_risk
 サンプルデータ（`assets/riskmap/`）で実際に動かせます。結果は `riskmap.json` に出力されます。
 
 ```sh
+cd rust
 cargo run --release --example riskmap --features unstable
 ```
 
 ### 結果
 
-![道路と建物のリスク値から作ったドローンリスクマップ](docs/images/riskmap_result.jpg)
+![道路と建物のリスク値から作ったドローンリスクマップ](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/riskmap_result.jpg)
 
 ## インストール
 

@@ -17,6 +17,9 @@ jobs:
   build-benchmarks:
     name: Build Benchmarks
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
     outputs:
       benches: ${{ steps.benches.outputs.benches }}
     steps:
@@ -30,6 +33,8 @@ jobs:
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
 
       - name: Get benchmark list
         id: benches
@@ -50,7 +55,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: bench-binaries
-          path: bench-binaries/
+          path: rust/bench-binaries/
 
   run-benchmarks:
     name: Run Benchmark (${{ matrix.bench_name }})
@@ -148,6 +153,9 @@ jobs:
   memory-benchmark:
     name: Memory Benchmark
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
     steps:
       - uses: actions/checkout@v7
 
@@ -156,6 +164,8 @@ jobs:
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
 
       - name: Run memory benchmark
         run: cargo bench --bench spatial_id_set_memory >> $GITHUB_STEP_SUMMARY

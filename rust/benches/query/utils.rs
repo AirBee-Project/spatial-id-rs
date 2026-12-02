@@ -7,9 +7,11 @@ static FULL_DATA: OnceLock<SpatialIdMap<u32>> = OnceLock::new();
 /// ベンチマーク起動時に一度だけ JSON を読み込んでパースする
 pub fn get_full_data() -> &'static SpatialIdMap<u32> {
     FULL_DATA.get_or_init(|| {
-        let json_str = fs::read_to_string("assets/riskmap/bldg_risk.json").expect(
-            "Failed to read assets/riskmap/bldg_risk.json. Make sure you run from workspace root.",
-        );
+        let json_str = fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../assets/riskmap/bldg_risk.json"
+        ))
+        .expect("Failed to read assets/riskmap/bldg_risk.json.");
         serde_json::from_str(&json_str).expect("Failed to parse JSON")
     })
 }

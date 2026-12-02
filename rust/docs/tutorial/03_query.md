@@ -279,8 +279,8 @@ use spatial_id::query::{FalloffPattern, Source};
 let load = |path: &str| -> Result<SpatialIdMap<u32>, Box<dyn std::error::Error>> {
     Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
 };
-let tran = load("assets/riskmap/tran_risk.json")?;
-let bldg = load("assets/riskmap/bldg_risk.json")?;
+let tran = load("../assets/riskmap/tran_risk.json")?;
+let bldg = load("../assets/riskmap/bldg_risk.json")?;
 
 let tran_risk = tran
     .query()

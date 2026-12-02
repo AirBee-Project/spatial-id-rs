@@ -6,20 +6,16 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "Spatial ID (Ouranos 4D spatio-temporal ID) types, collections, geometry conversions, and queries"
-readme = "README.md"
+readme = "../README.md"
 keywords = ["spatial-id", "geospatial", "gis", "spatiotemporal", "ouranos"]
 categories = ["science::geo", "data-structures", "no-std"]
-# docs/images は rustdoc が GitHub 上の画像を参照するため同梱しない（src/lib.rs の doc_image! を参照）
 exclude = [
-    "/assets",
     "/playground",
-    "/docs/images",
-    "/.github",
-    "/.vscode",
     "/.cargo",
     "/deny.toml",
     "/release-plz.toml",
-    "/commitlint.config.mjs",
+    "/clippy.toml",
+    "/CHANGELOG.md",
 ]
 
 [package.metadata.docs.rs]
@@ -27,6 +23,7 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [workspace]
+resolver = "3"
 members = [
     ".",
     "playground",
@@ -94,12 +91,12 @@ criterion = { version = "0.8.2", features = ["html_reports"] }
 compio = { version = "0.19.2", features = ["fs", "macros"] }
 
 [profile.dev]
-debug = 0 
+debug = 0
 codegen-units = 256
 split-debuginfo = "unpacked"
 
 [profile.test]
-debug = 0 
+debug = 0
 codegen-units = 256
 
 [profile.release]

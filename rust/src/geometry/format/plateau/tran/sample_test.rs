@@ -37,7 +37,7 @@ fn tran(path: &Path) -> TranFile {
 
 #[test]
 fn tran_single() {
-    glob!("../../../../../assets/plateau/tran", "*.gml", |path| {
+    glob!("../../../../../../assets/plateau/tran", "*.gml", |path| {
         let file = tran(path);
         insta::assert_snapshot!(ids_snapshot(file.cover_single_ids(Z).unwrap()));
     });
@@ -45,7 +45,7 @@ fn tran_single() {
 
 #[test]
 fn tran_single_with_attr() {
-    glob!("../../../../../assets/plateau/tran", "*.gml", |path| {
+    glob!("../../../../../../assets/plateau/tran", "*.gml", |path| {
         let file = tran(path);
         insta::assert_snapshot!(counts_snapshot(
             file.transportations.iter().map(|t| &t.attribute),
