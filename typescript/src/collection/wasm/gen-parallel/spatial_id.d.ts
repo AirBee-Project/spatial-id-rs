@@ -141,6 +141,11 @@ export class SpatialIdSet {
 
 export function initThreadPool(num_threads: number): Promise<any>;
 
+/**
+ * `panic = "abort"` では panic が位置もメッセージもない `unreachable` になるので、abort の前に Console へ出す
+ */
+export function start(): void;
+
 export class wbg_rayon_PoolBuilder {
     private constructor();
     free(): void;
@@ -228,6 +233,7 @@ export interface InitOutput {
     readonly spatialidset_removeOverlapping: (a: number, b: number, c: number) => [number, number, number, number];
     readonly spatialidset_spatialFaceNeighbors: (a: number, b: number, c: number) => [number, number, number, number];
     readonly spatialidset_union: (a: number, b: number) => number;
+    readonly start: () => void;
     readonly wbg_rayon_poolbuilder_build: (a: number) => void;
     readonly wbg_rayon_poolbuilder_numThreads: (a: number) => number;
     readonly wbg_rayon_poolbuilder_receiver: (a: number) => number;

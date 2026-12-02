@@ -839,6 +839,13 @@ export function initThreadPool(num_threads) {
     return ret;
 }
 
+/**
+ * `panic = "abort"` では panic が位置もメッセージもない `unreachable` になるので、abort の前に Console へ出す
+ */
+export function start() {
+    wasm.start();
+}
+
 export class wbg_rayon_PoolBuilder {
     static __wrap(ptr) {
         const obj = Object.create(wbg_rayon_PoolBuilder.prototype);
@@ -1000,6 +1007,17 @@ function __wbg_get_imports(memory) {
             const ret = arg0.entries();
             return ret;
         },
+        __wbg_error_757e9472f8410341: function(arg0, arg1) {
+            let deferred0_0;
+            let deferred0_1;
+            try {
+                deferred0_0 = arg0;
+                deferred0_1 = arg1;
+                console.error(getStringFromWasm0(arg0, arg1));
+            } finally {
+                wasm.__wbindgen_free(deferred0_0, deferred0_1, 1);
+            }
+        },
         __wbg_fetch_41d29a2b2428e0c7: function(arg0, arg1) {
             const ret = arg0.fetch(arg1);
             return ret;
@@ -1101,6 +1119,10 @@ function __wbg_get_imports(memory) {
             } finally {
                 state0.a = 0;
             }
+        },
+        __wbg_new_bb74001155cb8ca8: function() {
+            const ret = new Error();
+            return ret;
         },
         __wbg_new_cd4348290afae586: function() {
             const ret = new Object();
@@ -1226,6 +1248,13 @@ function __wbg_get_imports(memory) {
             const ret = SpatialIdSet.__wrap(arg0);
             return ret;
         },
+        __wbg_stack_575c4e0918581b9c: function(arg0, arg1) {
+            const ret = arg1.stack;
+            const ptr1 = passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+        },
         __wbg_startWorkers_8b582d57e92bd2d4: function(arg0, arg1, arg2) {
             const ret = startWorkers(arg0, arg1, wbg_rayon_PoolBuilder.__wrap(arg2));
             return ret;
@@ -1291,12 +1320,12 @@ function __wbg_get_imports(memory) {
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 96, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 98, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke___wasm_bindgen_ef81ae6e799a8340___JsValue__core_fca7d6b6cdd3ae8a___result__Result_____wasm_bindgen_ef81ae6e799a8340___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 94, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 96, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke_______true_);
             return ret;
         },

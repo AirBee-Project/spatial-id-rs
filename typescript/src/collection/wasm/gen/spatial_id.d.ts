@@ -139,6 +139,11 @@ export class SpatialIdSet {
     union(other: SpatialIdSet): SpatialIdSet;
 }
 
+/**
+ * `panic = "abort"` では panic が位置もメッセージもない `unreachable` になるので、abort の前に Console へ出す
+ */
+export function start(): void;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -214,6 +219,7 @@ export interface InitOutput {
     readonly spatialidset_removeOverlapping: (a: number, b: number, c: number) => [number, number, number, number];
     readonly spatialidset_spatialFaceNeighbors: (a: number, b: number, c: number) => [number, number, number, number];
     readonly spatialidset_union: (a: number, b: number) => number;
+    readonly start: () => void;
     readonly wasm_bindgen_6f10c7977313fd49___convert__closures_____invoke___js_sys_f2ad1fd87cc818fc___Function_fn_wasm_bindgen_6f10c7977313fd49___JsValue_____wasm_bindgen_6f10c7977313fd49___sys__Undefined___js_sys_f2ad1fd87cc818fc___Function_fn_wasm_bindgen_6f10c7977313fd49___JsValue_____wasm_bindgen_6f10c7977313fd49___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_6f10c7977313fd49___convert__closures_____invoke___wasm_bindgen_6f10c7977313fd49___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_6f10c7977313fd49___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_6f10c7977313fd49___convert__closures_____invoke_______true_: (a: number, b: number) => void;

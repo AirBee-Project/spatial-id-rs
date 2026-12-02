@@ -17,5 +17,11 @@ pub use http::{HttpSpatialIdMap, HttpSpatialIdSet};
 pub use map::SpatialIdMap;
 pub use query::Query;
 pub use set::SpatialIdSet;
+
+/// `panic = "abort"` では panic が位置もメッセージもない `unreachable` になるので、abort の前に Console へ出す
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+fn start() {
+    console_error_panic_hook::set_once();
+}
 #[cfg(feature = "parallel")]
 pub use wasm_bindgen_rayon::init_thread_pool;
