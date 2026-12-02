@@ -4,12 +4,41 @@ description: Wasm（単一スレッド版・並列版）の生成に必要な Ru
 runs:
   using: composite
   steps:
+    # runner に入っている古い stable の上に展開すると、版の違う std が混ざってビルドに失敗する。
+    # nightly は毎日変わるので、日付ごとに保存し、前日までのものから差分だけを更新する。
+    - name: Prepare Rust toolchain cache
+      id: rustup-date
+      shell: bash
+      run: |
+        rm -rf ~/.rustup/toolchains ~/.rustup/update-hashes
+        echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Rust toolchains
+      id: rustup-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+        key: rustup-${{ runner.os }}-${{ steps.rustup-date.outputs.date }}
+        restore-keys: rustup-${{ runner.os }}-
+
     # 並列版は build-std を使うので nightly と rust-src が要る。
     - name: Install Rust toolchains
       shell: bash
       run: |
         rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
         rustup toolchain install nightly --profile minimal --component rust-src --target wasm32-unknown-unknown
+
+    # PR のキャッシュは別の PR から読めないので、main だけが保存する。
+    - name: Save Rust toolchains
+      if: github.ref == 'refs/heads/main' && steps.rustup-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+        key: ${{ steps.rustup-cache.outputs.cache-primary-key }}
 
     - name: Read wasm-bindgen version from Cargo.lock
       id: bindgen
