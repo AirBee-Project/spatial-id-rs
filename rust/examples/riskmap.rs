@@ -15,8 +15,14 @@ fn load(path: &str) -> SpatialIdMap<u32> {
 }
 
 fn main() {
-    let tran = load("assets/riskmap/tran_risk.json");
-    let bldg = load("assets/riskmap/bldg_risk.json");
+    let tran = load(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../assets/riskmap/tran_risk.json"
+    ));
+    let bldg = load(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../assets/riskmap/bldg_risk.json"
+    ));
 
     let tran_risk = tran
         .query()

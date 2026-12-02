@@ -1,10 +1,10 @@
-/target
+/rust/target/
 output.txt
 output_debug.txt
 .DS_Store
-/proptest-regressions
+/rust/proptest-regressions
 .claude
 output.json
 /issues
-/bench_results
-/target-bench
+/rust/bench_results
+/rust/target-bench

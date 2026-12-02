@@ -38,6 +38,8 @@ jobs:
         uses: release-plz/action@v0.5
         with:
           command: release
+          manifest_path: rust/Cargo.toml
+          config: rust/release-plz.toml
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
@@ -73,5 +75,7 @@ jobs:
         uses: release-plz/action@v0.5
         with:
           command: release-pr
+          manifest_path: rust/Cargo.toml
+          config: rust/release-plz.toml
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

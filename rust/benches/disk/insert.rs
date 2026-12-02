@@ -43,7 +43,10 @@ fn sample_entries(name: &str) -> Entries {
         [v[0], *v.last().unwrap()]
     }
 
-    let path = format!("assets/riskmap/{name}_risk.json");
+    let path = format!(
+        "{}/../assets/riskmap/{name}_risk.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let json = std::fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("{path} をワークスペースのルートから読めること: {err}"));
     let envelope: Envelope = serde_json::from_str(&json).unwrap();

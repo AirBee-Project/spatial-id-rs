@@ -12,16 +12,16 @@
 
 ## 独自コマンド
 
-[.cargo/config.toml](.cargo/config.toml) のエイリアス。リポジトリのルートで実行する。
+[rust/.cargo/config.toml](rust/.cargo/config.toml) のエイリアス。`rust/` ディレクトリで実行する。
 
 | コマンド              | 内容                                                                                                     |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `cargo play`          | 全 feature と tokio を有効にして [playground/src/main.rs](playground/src/main.rs) を実行する             |
+| `cargo play`          | 全 feature と tokio を有効にして [rust/playground/src/main.rs](rust/playground/src/main.rs) を実行する   |
 | `cargo docsrs --open` | docs.rs と同じ設定（全 feature と `--cfg docsrs`）でドキュメントを作り、各 API に要る feature も表示する |
 
 ## コミットメッセージ
 
-[Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。リリース時のバージョンと [CHANGELOG.md](CHANGELOG.md) は `main` のコミットメッセージから自動生成されるため、PR のすべてのコミットが対象で、CI（commitlint）で検証される。
+[Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/) に従う。リリース時のバージョンと [rust/CHANGELOG.md](rust/CHANGELOG.md) は `main` のコミットメッセージから自動生成されるため、PR のすべてのコミットが対象で、CI（commitlint）で検証される。
 
 ```
 <type>(<scope>)!: <説明>
@@ -68,7 +68,7 @@ rustdoc は日本語・常体で書く（[docs/docs-rule.md](docs/docs-rule.md)�
 ## リリースフロー
 
 1. PR を `main` にマージする。コミットメッセージは Conventional Commits に従う（[CONTRIBUTING.md](CONTRIBUTING.md)）。
-2. `main` への push ごとに release-plz（`.github/workflows/release-plz.yml`）が `chore: release vX.Y.Z` という PR を作成・更新する。この PR にはバージョン更新、`CHANGELOG.md` への節の追加、cargo-semver-checks の結果が含まれる。
+2. `main` への push ごとに release-plz（`.github/workflows/release-plz.yml`）が `chore: release vX.Y.Z` という PR を作成・更新する。この PR にはバージョン更新、`rust/CHANGELOG.md` への節の追加、cargo-semver-checks の結果が含まれる。
 3. release PR をレビューする。バージョンの上がり方が意図どおりか、CHANGELOG が利用者に伝わる表現かを確認する。
 4. release PR をマージする。`release-plz-release` ジョブが crates.io へ publish（Trusted Publishing）し、タグ `vX.Y.Z` と GitHub Release を作る。
 5. [crates.io](https://crates.io/crates/spatial-id)、[docs.rs](https://docs.rs/spatial-id) のビルド、GitHub Release を確認する。
@@ -78,8 +78,8 @@ rustdoc は日本語・常体で書く（[docs/docs-rule.md](docs/docs-rule.md)�
 release-plz は指定のファイルを自動編集するため、
 
 - タグを手動でつけない。
-- `Cargo.toml` のバージョンを手動で上げない。
-- `CHANGELOG.md` の `## [Unreleased]` 見出しを消さない。
+- `rust/Cargo.toml` のバージョンを手動で上げない。
+- `rust/CHANGELOG.md` の `## [Unreleased]` 見出しを消さない。
 
 ## yank
 

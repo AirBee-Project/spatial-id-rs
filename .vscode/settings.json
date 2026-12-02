@@ -3,6 +3,7 @@
 	"rust-analyzer.procMacro.enable": false,
 	"rust-analyzer.cargo.features": [],
 	"rust-analyzer.check.command": "clippy",
+	"rust-analyzer.linkedProjects": ["rust/Cargo.toml"],
 	"chat.tools.terminal.autoApprove": {
 		"cargo test *": true,
 		"cargo clippy *": true,

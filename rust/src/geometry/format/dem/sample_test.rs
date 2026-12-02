@@ -13,7 +13,7 @@ const Z: u8 = 23;
 
 #[test]
 fn dem_range() {
-    glob!("../../../../assets/dem", "*.xml", |path| {
+    glob!("../../../../../assets/dem", "*.xml", |path| {
         let dem: Dem = fs::read_to_string(path).unwrap().parse().unwrap();
         let mut ids: Vec<String> = dem
             .cover_range_ids(Z)
