@@ -2,6 +2,7 @@
 repo_url = "https://github.com/AirBee-Project/spatial-id-rs"
 semver_check = true
 pr_labels = ["release"]
+pr_name = "chore: release Rust v{{ version }}"
 
 [[package]]
 name = "spatial-id"
