@@ -416,7 +416,7 @@ jobs:
         run: ${{ matrix.cmd }} parallel
 
   ts-browser-smoke-test:
-    name: TS Browser Smoke Test (Chrome)
+    name: TS Browser Smoke Test (Chromium)
     needs: [ts-build]
     runs-on: ubuntu-24.04
     steps:
@@ -440,11 +440,26 @@ jobs:
           npm init -y
           npm install ../package.tgz esbuild@0.25.5 playwright@1.52.0
 
+      - name: Cache Chromium
+        id: chromium-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.52.0
+
+      # headless で起動するときは headless shell だけを使う。
+      # runner の Google Chrome はブラウザの起動に 15 s ほどかかり、headless shell より遅い。
+      # 動かすのに要るライブラリは runner にそろっているので、--with-deps は付けない。
+      - name: Install Chromium
+        if: steps.chromium-cache.outputs.cache-hit != 'true'
+        working-directory: consumer
+        run: npx playwright install --only-shell chromium
+
       - name: Bundle consumer script
         working-directory: consumer
         run: npx esbuild browser-entry.mjs --bundle --format=esm --platform=browser --outfile=out/bundle.js
 
-      - name: Run in Chrome
+      - name: Run in Chromium
         working-directory: consumer
         run: node browser-run.mjs out
 
