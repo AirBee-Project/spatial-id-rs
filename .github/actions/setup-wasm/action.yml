@@ -19,18 +19,11 @@ runs:
         test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Cache wasm-bindgen-cli
-      id: bindgen-cache
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/bin/wasm-bindgen
-        key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
-
     # CLI は Cargo.lock の wasm-bindgen と同じ版でなければ生成に失敗する。
     - name: Install wasm-bindgen-cli
-      if: steps.bindgen-cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: cargo install wasm-bindgen-cli --version ${{ steps.bindgen.outputs.version }} --locked
+      uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
 
     # scripts/generate.ts の注記のとおり、binaryen 133 の形式なら Bun でも読める。版を上げるときは Bun で読めるか確かめる。
     - name: Cache binaryen
@@ -53,7 +46,7 @@ runs:
       run: echo "$HOME/binaryen/bin" >> "$GITHUB_PATH"
 
     # PR のキャッシュは別の PR から読めないので、main だけが保存する。
-    # wasm-bindgen は上の actions/cache が持つため、cache-bin は切って二重に保存しない。
+    # wasm-bindgen はビルド済みのバイナリを毎回入れるので、~/.cargo/bin は保存しない。
     - name: Cache Cargo build
       uses: Swatinem/rust-cache@v2
       with:
