@@ -290,8 +290,9 @@ jobs:
       - run: cargo fmt --check
 
       # release-plz が rust/Cargo.toml のバージョンを上げても、このクレートの Cargo.lock は更新されない。
-      # ローカル path 依存のバージョン差分だけをオフラインで反映してから --locked で検証する。
-      - run: cargo update --offline -p spatial-id
+      # ローカル path 依存のバージョン差分だけを反映してから --locked で検証する。
+      # --offline にすると、キャッシュのない runner で git 依存（talc）を解決できずに失敗する。
+      - run: cargo update -p spatial-id
 
       # 配布するのは wasm32 向けなので、そのターゲットで検査する。ホスト向けでは .cargo/config.toml の設定が効かない。
       - run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
