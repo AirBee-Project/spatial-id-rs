@@ -18,7 +18,7 @@ const BASE_COUNT: usize = 100_000;
 
 type Entries = Vec<(RangeId, u32)>;
 
-/// `sample/riskmap/{name}_risk.json` の空間IDと値を、ファイルに書かれた順に読む。
+/// `assets/riskmap/{name}_risk.json` の空間IDと値を、ファイルに書かれた順に読む。
 ///
 /// `mem::SpatialIdMap` を経由すると読み込みの時点で結合されて順序も変わるので、JSON から直接読む。
 fn sample_entries(name: &str) -> Entries {
@@ -43,7 +43,7 @@ fn sample_entries(name: &str) -> Entries {
         [v[0], *v.last().unwrap()]
     }
 
-    let path = format!("sample/riskmap/{name}_risk.json");
+    let path = format!("assets/riskmap/{name}_risk.json");
     let json = std::fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("{path} をワークスペースのルートから読めること: {err}"));
     let envelope: Envelope = serde_json::from_str(&json).unwrap();

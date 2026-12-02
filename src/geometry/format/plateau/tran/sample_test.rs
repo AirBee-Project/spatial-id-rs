@@ -1,4 +1,4 @@
-//! 過去に不具合が出た交通の実データ（`sample/plateau/tran`）のスナップショット。
+//! 過去に不具合が出た交通の実データ（`assets/plateau/tran`）のスナップショット。
 
 use std::fs::File;
 use std::io::BufReader;
@@ -37,7 +37,7 @@ fn tran(path: &Path) -> TranFile {
 
 #[test]
 fn tran_single() {
-    glob!("../../../../../sample/plateau/tran", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/tran", "*.gml", |path| {
         let file = tran(path);
         insta::assert_snapshot!(ids_snapshot(file.cover_single_ids(Z).unwrap()));
     });
@@ -45,7 +45,7 @@ fn tran_single() {
 
 #[test]
 fn tran_single_with_attr() {
-    glob!("../../../../../sample/plateau/tran", "*.gml", |path| {
+    glob!("../../../../../assets/plateau/tran", "*.gml", |path| {
         let file = tran(path);
         insta::assert_snapshot!(counts_snapshot(
             file.transportations.iter().map(|t| &t.attribute),

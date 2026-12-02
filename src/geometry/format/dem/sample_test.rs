@@ -1,4 +1,4 @@
-//! 数値標高モデルのサンプル（`sample/dem`）のスナップショット。
+//! 数値標高モデルのサンプル（`assets/dem`）のスナップショット。
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -13,7 +13,7 @@ const Z: u8 = 23;
 
 #[test]
 fn dem_range() {
-    glob!("../../../../sample/dem", "*.xml", |path| {
+    glob!("../../../../assets/dem", "*.xml", |path| {
         let dem: Dem = fs::read_to_string(path).unwrap().parse().unwrap();
         let mut ids: Vec<String> = dem
             .cover_range_ids(Z)

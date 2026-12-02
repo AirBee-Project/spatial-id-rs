@@ -30,7 +30,7 @@ fn extrude_f_same_xy_diff_f_resolves_via_policy() {
 #[test]
 fn extrude_result_is_deterministic_across_runs() {
     let bldg_risk: SpatialIdMap<u32> =
-        serde_json::from_str(&std::fs::read_to_string("sample/riskmap/bldg_risk.json").unwrap())
+        serde_json::from_str(&std::fs::read_to_string("assets/riskmap/bldg_risk.json").unwrap())
             .unwrap();
 
     let mut subset = SpatialIdMap::new();
