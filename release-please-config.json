@@ -6,6 +6,7 @@
       "component": "ts",
       "include-component-in-tag": true,
       "tag-separator": "-",
+      "pull-request-title-pattern": "chore: release TypeScript v${version}",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true,
       "changelog-sections": [
