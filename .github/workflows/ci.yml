@@ -42,7 +42,7 @@ jobs:
 
   clippy:
     name: cargo clippy
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     defaults:
       run:
@@ -130,7 +130,7 @@ jobs:
 
   msrv:
     name: MSRV (rust-version)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     defaults:
       run:
@@ -159,7 +159,7 @@ jobs:
 
   docs:
     name: cargo doc
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     defaults:
       run:
@@ -195,7 +195,7 @@ jobs:
 
   docs-nightly:
     name: cargo doc (docs.rs settings)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     defaults:
       run:
@@ -272,7 +272,7 @@ jobs:
 
   ts-wasm-rust:
     name: Wasm Rust (fmt, clippy)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     defaults:
       run:
         working-directory: typescript/wasm/spatial-id
@@ -321,7 +321,14 @@ jobs:
   # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball を渡す。
   ts-build:
     name: Build Wasm & TS Package
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    # 後続のジョブは読み込みと基本動作を確かめるだけなので、Wasm のビルドで時間のかかる最適化を切る。
+    # 配布する Wasm は ts-release が Cargo.toml の設定のままビルドする。
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_PARALLEL_LTO: "false"
+      CARGO_PROFILE_PARALLEL_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v7
 
@@ -433,9 +440,20 @@ jobs:
           npm init -y
           npm install ../package.tgz esbuild@0.25.5 playwright@1.52.0
 
+      - name: Cache Chromium
+        id: chromium-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.52.0
+
+      # headless で起動するときは headless shell だけを使う。
+      # runner の Google Chrome はブラウザの起動に 15 s ほどかかり、headless shell より遅い。
+      # 動かすのに要るライブラリは runner にそろっているので、--with-deps は付けない。
       - name: Install Chromium
+        if: steps.chromium-cache.outputs.cache-hit != 'true'
         working-directory: consumer
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --only-shell chromium
 
       - name: Bundle consumer script
         working-directory: consumer

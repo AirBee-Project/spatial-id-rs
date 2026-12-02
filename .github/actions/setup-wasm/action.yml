@@ -4,12 +4,41 @@ description: Wasm（単一スレッド版・並列版）の生成に必要な Ru
 runs:
   using: composite
   steps:
+    # runner に入っている古い stable の上に展開すると、版の違う std が混ざってビルドに失敗する。
+    # nightly は毎日変わるので、日付ごとに保存し、前日までのものから差分だけを更新する。
+    - name: Prepare Rust toolchain cache
+      id: rustup-date
+      shell: bash
+      run: |
+        rm -rf ~/.rustup/toolchains ~/.rustup/update-hashes
+        echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Rust toolchains
+      id: rustup-cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+        key: rustup-${{ runner.os }}-${{ steps.rustup-date.outputs.date }}
+        restore-keys: rustup-${{ runner.os }}-
+
     # 並列版は build-std を使うので nightly と rust-src が要る。
     - name: Install Rust toolchains
       shell: bash
       run: |
         rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
         rustup toolchain install nightly --profile minimal --component rust-src --target wasm32-unknown-unknown
+
+    # PR のキャッシュは別の PR から読めないので、main だけが保存する。
+    - name: Save Rust toolchains
+      if: github.ref == 'refs/heads/main' && steps.rustup-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+        key: ${{ steps.rustup-cache.outputs.cache-primary-key }}
 
     - name: Read wasm-bindgen version from Cargo.lock
       id: bindgen
@@ -19,18 +48,11 @@ runs:
         test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
-    - name: Cache wasm-bindgen-cli
-      id: bindgen-cache
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/bin/wasm-bindgen
-        key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
-
     # CLI は Cargo.lock の wasm-bindgen と同じ版でなければ生成に失敗する。
     - name: Install wasm-bindgen-cli
-      if: steps.bindgen-cache.outputs.cache-hit != 'true'
-      shell: bash
-      run: cargo install wasm-bindgen-cli --version ${{ steps.bindgen.outputs.version }} --locked
+      uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
 
     # scripts/generate.ts の注記のとおり、binaryen 133 の形式なら Bun でも読める。版を上げるときは Bun で読めるか確かめる。
     - name: Cache binaryen
@@ -53,7 +75,7 @@ runs:
       run: echo "$HOME/binaryen/bin" >> "$GITHUB_PATH"
 
     # PR のキャッシュは別の PR から読めないので、main だけが保存する。
-    # wasm-bindgen は上の actions/cache が持つため、cache-bin は切って二重に保存しない。
+    # wasm-bindgen はビルド済みのバイナリを毎回入れるので、~/.cargo/bin は保存しない。
     - name: Cache Cargo build
       uses: Swatinem/rust-cache@v2
       with:

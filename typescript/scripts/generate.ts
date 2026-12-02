@@ -8,15 +8,13 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const target = "wasm32-unknown-unknown";
 
-function run(cmd: string[], cwd = root): string {
-  const result = Bun.spawnSync(cmd, {
-    cwd,
-    stderr: "inherit",
-  });
-  if (!result.success) {
+async function run(cmd: string[], cwd = root): Promise<string> {
+  const proc = Bun.spawn(cmd, { cwd, stderr: "inherit" });
+  const stdout = await new Response(proc.stdout).text();
+  if ((await proc.exited) !== 0) {
     throw new Error(`failed: ${cmd.join(" ")}`);
   }
-  return result.stdout.toString();
+  return stdout;
 }
 
 function has(cmd: string): boolean {
@@ -25,9 +23,9 @@ function has(cmd: string): boolean {
 
 type Package = { name: string; version: string; manifest_path: string };
 
-function metadata(crateDir: string): Package[] {
+async function metadata(crateDir: string): Promise<Package[]> {
   const { packages } = JSON.parse(
-    run(["cargo", "metadata", "--format-version", "1"], crateDir),
+    await run(["cargo", "metadata", "--format-version", "1"], crateDir),
   ) as { packages: Package[] };
   return packages;
 }
@@ -50,7 +48,7 @@ interface BuildOptions {
   parallel?: boolean;
 }
 
-function buildWasm(opts: BuildOptions): void {
+async function buildWasm(opts: BuildOptions): Promise<void> {
   const {
     packages,
     crateDir,
@@ -65,7 +63,7 @@ function buildWasm(opts: BuildOptions): void {
 
   const bindgenVersion = find(packages, "wasm-bindgen").version;
   const cliVersion = has("wasm-bindgen")
-    ? run(["wasm-bindgen", "--version"]).trim().split(" ")[1]
+    ? (await run(["wasm-bindgen", "--version"])).trim().split(" ")[1]
     : undefined;
   if (cliVersion !== bindgenVersion) {
     throw new Error(
@@ -74,7 +72,7 @@ function buildWasm(opts: BuildOptions): void {
   }
 
   const cargoPrefix = toolchain ? ["cargo", `+${toolchain}`] : ["cargo"];
-  run(
+  await run(
     [
       ...cargoPrefix,
       "build",
@@ -89,7 +87,7 @@ function buildWasm(opts: BuildOptions): void {
 
   rmSync(outDir, { recursive: true, force: true });
   // 既定の読み込み先（import.meta.url 基準）を使わないので、CJS に変換しても壊れない。
-  run(
+  await run(
     [
       "wasm-bindgen",
       "--target",
@@ -112,7 +110,7 @@ function buildWasm(opts: BuildOptions): void {
     // --all-features を付けると、binaryen 133 は Bun（JavaScriptCore）が読めない import の形式で書き出す。
     // 付けなければ、Rust が書いた target_features の範囲で最適化する。
     // 速度を優先して -O3 にする。-Oz は小さくなるが、遅くなる最適化も含む。
-    run(["wasm-opt", "-O3", wasmPath, "-o", wasmPath]);
+    await run(["wasm-opt", "-O3", wasmPath, "-o", wasmPath]);
   } else if (process.env.CI) {
     throw new Error("wasm-opt is required in CI");
   } else {
@@ -160,35 +158,37 @@ function rewriteParallelWorker(gluePath: string, outDir: string): void {
   rmSync(join(outDir, "snippets"), { recursive: true, force: true });
 }
 
-function generateSpatialId(): void {
+async function generateSpatialId(): Promise<void> {
   const crateDir = join(root, "wasm", "spatial-id");
-  const packages = metadata(crateDir);
+  const packages = await metadata(crateDir);
 
-  buildWasm({
-    packages,
-    crateDir,
-    crate: "spatial_id_wasm",
-    outDir: join(root, "src", "collection", "wasm", "gen"),
-    outName: "spatial_id",
-    profile: "release",
-  });
-
-  buildWasm({
-    packages,
-    crateDir,
-    crate: "spatial_id_wasm",
-    outDir: join(root, "src", "collection", "wasm", "gen-parallel"),
-    outName: "spatial_id",
-    profile: "parallel",
-    toolchain: "nightly",
-    extraCargoArgs: [
-      "--features",
-      "parallel",
-      "--config",
-      ".cargo/parallel.toml",
-    ],
-    parallel: true,
-  });
+  // プロファイルごとに出力先が分かれていて cargo のロックがぶつからないので、2つを同時にビルドする。
+  await Promise.all([
+    buildWasm({
+      packages,
+      crateDir,
+      crate: "spatial_id_wasm",
+      outDir: join(root, "src", "collection", "wasm", "gen"),
+      outName: "spatial_id",
+      profile: "release",
+    }),
+    buildWasm({
+      packages,
+      crateDir,
+      crate: "spatial_id_wasm",
+      outDir: join(root, "src", "collection", "wasm", "gen-parallel"),
+      outName: "spatial_id",
+      profile: "parallel",
+      toolchain: "nightly",
+      extraCargoArgs: [
+        "--features",
+        "parallel",
+        "--config",
+        ".cargo/parallel.toml",
+      ],
+      parallel: true,
+    }),
+  ]);
 
   console.log(
     `generated from spatial-id ${find(packages, "spatial-id").version}`,
@@ -197,7 +197,7 @@ function generateSpatialId(): void {
 
 const selected = process.argv.slice(2);
 
-const generators: Record<string, () => void> = {
+const generators: Record<string, () => Promise<void>> = {
   "spatial-id": generateSpatialId,
 };
 for (const name of selected) {
@@ -208,5 +208,5 @@ for (const name of selected) {
   }
 }
 for (const [name, generate] of Object.entries(generators)) {
-  if (selected.length === 0 || selected.includes(name)) generate();
+  if (selected.length === 0 || selected.includes(name)) await generate();
 }
