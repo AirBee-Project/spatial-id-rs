@@ -1,0 +1,149 @@
+{
+  "name": "@airbee-project/spatial-id",
+  "version": "0.10.4",
+  "description": "spatial-id",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AirBee-Project/spatial-id-rs.git",
+    "directory": "typescript"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "packageManager": "bun@1.3.11",
+  "exports": {
+    "./spatial-id": {
+      "spatial-id-source": "./src/spatial-id/index.ts",
+      "import": {
+        "types": "./dist/spatial-id/index.d.ts",
+        "default": "./dist/spatial-id/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/spatial-id/index.d.ts",
+        "default": "./dist/spatial-id/index.cjs"
+      }
+    },
+    "./time": {
+      "spatial-id-source": "./src/time/index.ts",
+      "import": {
+        "types": "./dist/time/index.d.ts",
+        "default": "./dist/time/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/time/index.d.ts",
+        "default": "./dist/time/index.cjs"
+      }
+    },
+    "./geometry": {
+      "spatial-id-source": "./src/geometry/index.ts",
+      "import": {
+        "types": "./dist/geometry/index.d.ts",
+        "default": "./dist/geometry/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/geometry/index.d.ts",
+        "default": "./dist/geometry/index.cjs"
+      }
+    },
+    "./collection": {
+      "spatial-id-source": "./src/collection/index.ts",
+      "import": {
+        "types": "./dist/collection/index.d.ts",
+        "default": "./dist/collection/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/collection/index.d.ts",
+        "default": "./dist/collection/index.cjs"
+      }
+    },
+    "./collection/mem": {
+      "spatial-id-source": "./src/collection/mem/index.ts",
+      "import": {
+        "types": "./dist/collection/mem/index.d.ts",
+        "default": "./dist/collection/mem/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/collection/mem/index.d.ts",
+        "default": "./dist/collection/mem/index.cjs"
+      }
+    },
+    "./collection/http": {
+      "spatial-id-source": "./src/collection/http/index.ts",
+      "import": {
+        "types": "./dist/collection/http/index.d.ts",
+        "default": "./dist/collection/http/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/collection/http/index.d.ts",
+        "default": "./dist/collection/http/index.cjs"
+      }
+    },
+    "./query": {
+      "spatial-id-source": "./src/query/index.ts",
+      "import": {
+        "types": "./dist/query/index.d.ts",
+        "default": "./dist/query/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/query/index.d.ts",
+        "default": "./dist/query/index.cjs"
+      }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "spatial-id": [
+        "./dist/spatial-id/index.d.ts"
+      ],
+      "time": [
+        "./dist/time/index.d.ts"
+      ],
+      "geometry": [
+        "./dist/geometry/index.d.ts"
+      ],
+      "collection": [
+        "./dist/collection/index.d.ts"
+      ],
+      "collection/mem": [
+        "./dist/collection/mem/index.d.ts"
+      ],
+      "collection/http": [
+        "./dist/collection/http/index.d.ts"
+      ],
+      "query": [
+        "./dist/query/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/collection/wasm/gen",
+    "!src/collection/wasm/gen-parallel",
+    "README.md",
+    "LICENSE",
+    "PATENTS"
+  ],
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "dev": "bun --conditions spatial-id-source playground/index.ts",
+    "test": "bun test --conditions spatial-id-source",
+    "test:watch": "bun test --conditions spatial-id-source --watch",
+    "check": "tsc --noEmit && biome check .",
+    "fix": "biome check --write .",
+    "ci": "bun run check && bun run docs:check && bun run test",
+    "docs": "bun scripts/docs-serve.ts",
+    "docs:check": "typedoc --options scripts/typedoc.json --emit none --treatWarningsAsErrors",
+    "clean": "rm -rf dist docs coverage wasm/*/target node_modules README.md LICENSE PATENTS"
+  },
+  "keywords": [],
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.12",
+    "browser-sync": "^3.0.4",
+    "tsup": "^8.5.1",
+    "typedoc": "^0.28.20",
+    "typescript": "~6.0.0",
+    "vitest": "^5.0.0"
+  }
+}

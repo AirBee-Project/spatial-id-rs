@@ -1,0 +1,26 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "../src/spatial-id/index.ts",
+    "../src/time/index.ts",
+    "../src/geometry/index.ts",
+    "../src/collection/index.ts",
+    "../src/collection/mem/index.ts",
+    "../src/collection/http/index.ts",
+    "../src/query/index.ts"
+  ],
+  "tsconfig": "../tsconfig.build.json",
+  "out": "../docs",
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "sort": ["kind", "source-order"],
+  "validation": {
+    "notExported": true,
+    "invalidLink": true,
+    "notDocumented": true
+  },
+  "sortEntryPoints": false,
+  "navigation": { "includeCategories": true },
+  "categoryOrder": ["Point", "Shape", "*"],
+  "defaultCategory": "Other"
+}

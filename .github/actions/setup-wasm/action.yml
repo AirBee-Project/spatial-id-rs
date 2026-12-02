@@ -1,0 +1,62 @@
+name: Setup Wasm build
+description: Wasm（単一スレッド版・並列版）の生成に必要な Rust 環境と wasm-opt を用意する
+
+runs:
+  using: composite
+  steps:
+    # 並列版は build-std を使うので nightly と rust-src が要る。
+    - name: Install Rust toolchains
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+        rustup toolchain install nightly --profile minimal --component rust-src --target wasm32-unknown-unknown
+
+    - name: Read wasm-bindgen version from Cargo.lock
+      id: bindgen
+      shell: bash
+      run: |
+        version=$(grep -A1 '^name = "wasm-bindgen"$' typescript/wasm/spatial-id/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Cache wasm-bindgen-cli
+      id: bindgen-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cargo/bin/wasm-bindgen
+        key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.bindgen.outputs.version }}
+
+    # CLI は Cargo.lock の wasm-bindgen と同じ版でなければ生成に失敗する。
+    - name: Install wasm-bindgen-cli
+      if: steps.bindgen-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo install wasm-bindgen-cli --version ${{ steps.bindgen.outputs.version }} --locked
+
+    # scripts/generate.ts の注記のとおり、binaryen 133 の形式なら Bun でも読める。版を上げるときは Bun で読めるか確かめる。
+    - name: Cache binaryen
+      id: binaryen-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/binaryen
+        key: binaryen-${{ runner.os }}-133
+
+    - name: Install binaryen
+      if: steps.binaryen-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/binaryen
+        curl -sSfL https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz \
+          | tar xz -C ~/binaryen --strip-components=1
+
+    - name: Add binaryen to PATH
+      shell: bash
+      run: echo "$HOME/binaryen/bin" >> "$GITHUB_PATH"
+
+    # PR のキャッシュは別の PR から読めないので、main だけが保存する。
+    # wasm-bindgen は上の actions/cache が持つため、cache-bin は切って二重に保存しない。
+    - name: Cache Cargo build
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: typescript/wasm/spatial-id
+        cache-bin: false
+        save-if: ${{ github.ref == 'refs/heads/main' }}

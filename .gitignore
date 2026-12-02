@@ -8,3 +8,12 @@ output.json
 /issues
 /rust/bench_results
 /rust/target-bench
+/typescript/node_modules/
+/typescript/dist/
+/typescript/wasm/*/target/
+/typescript/docs/
+/typescript/playground/out/
+/typescript/coverage/
+/typescript/README.md
+/typescript/LICENSE
+/typescript/PATENTS

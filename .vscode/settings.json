@@ -1,13 +1,58 @@
 {
-	"rust-analyzer.cargo.targetDir": true,
-	"rust-analyzer.procMacro.enable": false,
-	"rust-analyzer.cargo.features": [],
-	"rust-analyzer.check.command": "clippy",
-	"rust-analyzer.linkedProjects": ["rust/Cargo.toml"],
-	"chat.tools.terminal.autoApprove": {
-		"cargo test *": true,
-		"cargo clippy *": true,
-		"cargo fmt *": true,
-		"cargo check *": true
-	}
+  "rust-analyzer.cargo.targetDir": true,
+  "rust-analyzer.procMacro.enable": false,
+  "rust-analyzer.cargo.features": [],
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.linkedProjects": [
+    "rust/Cargo.toml",
+    "typescript/wasm/spatial-id/Cargo.toml"
+  ],
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "biomejs.biome",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.biome": "explicit",
+      "source.organizeImports.biome": "explicit"
+    }
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "biomejs.biome",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.biome": "explicit",
+      "source.organizeImports.biome": "explicit"
+    }
+  },
+  "[json]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "typescript.tsdk": "typescript/node_modules/typescript/lib",
+  "js/ts.suggest.completeFunctionCalls": true,
+  "js/ts.inlayHints.parameterNames.enabled": "all",
+  "js/ts.inlayHints.variableTypes.enabled": true,
+  "js/ts.inlayHints.functionLikeReturnTypes.enabled": true,
+  "js/ts.inlayHints.enumMemberValues.enabled": true,
+  "files.exclude": {
+    "typescript/node_modules": true,
+    "typescript/dist": true,
+    "typescript/docs": true,
+    "typescript/coverage": true,
+    "typescript/wasm/*/target": true,
+    "typescript/src/collection/wasm/gen": true,
+    "typescript/src/collection/wasm/gen-parallel": true,
+    "typescript/playground/out": true
+  },
+  "chat.tools.terminal.autoApprove": {
+    "cargo test *": true,
+    "cargo clippy *": true,
+    "cargo fmt *": true,
+    "cargo check *": true
+  }
 }
