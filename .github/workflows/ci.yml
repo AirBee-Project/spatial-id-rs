@@ -42,7 +42,7 @@ jobs:
 
   clippy:
     name: cargo clippy
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     defaults:
       run:
@@ -130,7 +130,7 @@ jobs:
 
   msrv:
     name: MSRV (rust-version)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
     defaults:
       run:
@@ -159,7 +159,7 @@ jobs:
 
   docs:
     name: cargo doc
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     defaults:
       run:
@@ -195,7 +195,7 @@ jobs:
 
   docs-nightly:
     name: cargo doc (docs.rs settings)
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     defaults:
       run:
@@ -272,7 +272,7 @@ jobs:
 
   ts-wasm-rust:
     name: Wasm Rust (fmt, clippy)
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     defaults:
       run:
         working-directory: typescript/wasm/spatial-id
@@ -321,7 +321,7 @@ jobs:
   # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball を渡す。
   ts-build:
     name: Build Wasm & TS Package
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     # 後続のジョブは読み込みと基本動作を確かめるだけなので、Wasm のビルドで時間のかかる最適化を切る。
     # 配布する Wasm は ts-release が Cargo.toml の設定のままビルドする。
     env:
