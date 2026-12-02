@@ -1,4 +1,4 @@
-// esbuild で束ねた browser-entry を Chromium で開き、単一スレッド版と並列版の結果を確かめる。
+// esbuild で束ねた browser-entry を Chrome で開き、単一スレッド版と並列版の結果を確かめる。
 // 引数: 束ねたスクリプトを置いたディレクトリ
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -26,7 +26,8 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.once("listening", resolve));
 const origin = `http://localhost:${server.address().port}`;
 
-const browser = await chromium.launch();
+// runner に入っている Google Chrome を使い、Playwright の Chromium をダウンロードしない。
+const browser = await chromium.launch({ channel: "chrome" });
 let failed = false;
 try {
   for (const mode of ["single", "parallel"]) {

@@ -416,7 +416,7 @@ jobs:
         run: ${{ matrix.cmd }} parallel
 
   ts-browser-smoke-test:
-    name: TS Browser Smoke Test (Chromium)
+    name: TS Browser Smoke Test (Chrome)
     needs: [ts-build]
     runs-on: ubuntu-24.04
     steps:
@@ -440,15 +440,11 @@ jobs:
           npm init -y
           npm install ../package.tgz esbuild@0.25.5 playwright@1.52.0
 
-      - name: Install Chromium
-        working-directory: consumer
-        run: npx playwright install --with-deps chromium
-
       - name: Bundle consumer script
         working-directory: consumer
         run: npx esbuild browser-entry.mjs --bundle --format=esm --platform=browser --outfile=out/bundle.js
 
-      - name: Run in Chromium
+      - name: Run in Chrome
         working-directory: consumer
         run: node browser-run.mjs out
 
