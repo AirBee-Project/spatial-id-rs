@@ -16,6 +16,7 @@ permissions:
 jobs:
   build-benchmarks:
     name: Build Benchmarks
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -152,6 +153,7 @@ jobs:
 
   memory-benchmark:
     name: Memory Benchmark
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     defaults:
       run:
