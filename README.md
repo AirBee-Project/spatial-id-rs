@@ -32,7 +32,6 @@ let id = SingleId::new(12, 0, 3638, 1614)?.time_with(1800, 809712)?;
 
 ```ts
 import { RangeId, SingleId } from "@airbee-project/spatial-id/spatial-id";
-import { Interval } from "@airbee-project/spatial-id/time";
 
 // 25/0/29800549/13205107
 const id = SingleId.create(25, 0, 29800549, 13205107);
@@ -41,7 +40,7 @@ const id = SingleId.create(25, 0, 29800549, 13205107);
 const range = RangeId.create(24, [0, 3], [14900274, 14900277], [6602553, 6602555]);
 
 // 12/0/3638/1614_1800/809712
-const temporal = SingleId.create(12, 0, 3638, 1614).timeWith(Interval.MINUTES_30, 809712);
+const temporal = SingleId.create(12, 0, 3638, 1614).timeWith(1800, 809712);
 ```
 
 Rust 版では時間を扱うかどうかを `temporal_id` feature で切り替えます（[詳細](https://github.com/AirBee-Project/spatial-id-rs/blob/main/docs/temporal-id-feature.md)）。
