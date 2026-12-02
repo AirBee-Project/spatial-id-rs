@@ -322,6 +322,13 @@ jobs:
   ts-build:
     name: Build Wasm & TS Package
     runs-on: ubuntu-latest
+    # 後続のジョブは読み込みと基本動作を確かめるだけなので、Wasm のビルドで時間のかかる最適化を切る。
+    # 配布する Wasm は ts-release が Cargo.toml の設定のままビルドする。
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_PARALLEL_LTO: "false"
+      CARGO_PROFILE_PARALLEL_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@v7
 
