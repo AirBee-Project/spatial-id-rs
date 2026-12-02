@@ -1,0 +1,21 @@
+//! spatial-id-rs の `SpatialIdSet` と `SpatialIdMap` を JS から使えるようにする。
+//!
+//! 空間 ID は数値列でやりとりする。形式は [`codec`] にある。
+
+mod codec;
+mod http;
+mod map;
+mod query;
+mod set;
+mod value;
+
+#[cfg(all(feature = "parallel", target_arch = "wasm32"))]
+#[global_allocator]
+static ALLOCATOR: talc::wasm_sharded::ShardedTalc = talc::wasm_sharded::ShardedTalc::new();
+
+pub use http::{HttpSpatialIdMap, HttpSpatialIdSet};
+pub use map::SpatialIdMap;
+pub use query::Query;
+pub use set::SpatialIdSet;
+#[cfg(feature = "parallel")]
+pub use wasm_bindgen_rayon::init_thread_pool;

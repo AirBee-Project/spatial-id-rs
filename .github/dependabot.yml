@@ -11,6 +11,28 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
+  - package-ecosystem: cargo
+    directory: /typescript/wasm/spatial-id
+    schedule:
+      interval: weekly
+    groups:
+      cargo-wasm:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: npm
+    directory: /typescript
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

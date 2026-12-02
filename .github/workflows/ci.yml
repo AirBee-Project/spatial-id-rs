@@ -242,6 +242,264 @@ jobs:
           manifest-path: rust/Cargo.toml
           command: check ${{ matrix.checks }}
 
+  ts-check-test:
+    name: TS Typecheck, Lint & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-bun-deps
+
+      - run: bun run check
+
+      - run: bun run test
+
+  ts-docs:
+    name: TS Docs Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-bun-deps
+
+      - run: bun run docs:check
+
+  ts-wasm-rust:
+    name: Wasm Rust (fmt, clippy)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript/wasm/spatial-id
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: typescript/wasm/spatial-id
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - run: cargo fmt --check
+
+      # release-plz が rust/Cargo.toml のバージョンを上げても、このクレートの Cargo.lock は更新されない。
+      # ローカル path 依存のバージョン差分だけをオフラインで反映してから --locked で検証する。
+      - run: cargo update --offline -p spatial-id
+
+      # 配布するのは wasm32 向けなので、そのターゲットで検査する。ホスト向けでは .cargo/config.toml の設定が効かない。
+      - run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
+
+  ts-wasm-consistency:
+    name: Wasm Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # rust/src には disk や geometry、テストなど Wasm に影響しない変更も含まれ、
+      # release-plz のバージョン更新でも gen* は変わらないため、Wasm クレート自身だけを監視する。
+      - name: Generated Wasm is updated along with Wasm crate sources
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --quiet "$BASE_SHA"...HEAD -- typescript/wasm/spatial-id && exit 0
+          git diff --quiet "$BASE_SHA"...HEAD -- typescript/src/collection/wasm/gen typescript/src/collection/wasm/gen-parallel \
+            && { echo "::error::typescript/wasm/spatial-id changed but typescript/src/collection/wasm/gen* did not. Run 'bun run build' in typescript/."; exit 1; } \
+            || true
+
+  # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball を渡す。
+  ts-build:
+    name: Build Wasm & TS Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-bun-deps
+
+      - uses: ./.github/actions/setup-wasm
+
+      - run: bun run build
+        working-directory: typescript
+
+      - name: Pack package
+        working-directory: typescript
+        run: npm pack && mv ./*.tgz ../package.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: package.tgz
+          retention-days: 1
+
+  ts-attw:
+    name: TS Check types (attw)
+    needs: [ts-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - run: npx --yes @arethetypeswrong/cli package.tgz
+
+  ts-runtime-smoke-test:
+    name: TS Runtime Smoke Test (${{ matrix.runtime }})
+    needs: [ts-build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: node-esm, cmd: "node node.mjs" }
+          - { runtime: node-cjs, cmd: "node scenario.cjs" }
+          - { runtime: bun, cmd: "bun node.mjs" }
+          - { runtime: deno, cmd: "deno run -A node.mjs" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/smoke
+            typescript/package.json
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install package into empty project
+        run: |
+          mkdir consumer
+          cp .github/smoke/scenario.* .github/smoke/node.mjs consumer/
+          cd consumer
+          npm init -y
+          npm install ../package.tgz
+
+      - name: Setup Bun
+        if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: typescript/package.json
+
+      - name: Setup Deno
+        if: matrix.runtime == 'deno'
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Single-thread Wasm
+        working-directory: consumer
+        run: ${{ matrix.cmd }} single
+
+      - name: Parallel Wasm (enableParallel)
+        working-directory: consumer
+        run: ${{ matrix.cmd }} parallel
+
+  ts-browser-smoke-test:
+    name: TS Browser Smoke Test (Chromium)
+    needs: [ts-build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/smoke
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install package into empty project
+        run: |
+          mkdir consumer
+          cp .github/smoke/scenario.mjs .github/smoke/browser-* consumer/
+          cd consumer
+          npm init -y
+          npm install ../package.tgz esbuild@0.25.5 playwright@1.52.0
+
+      - name: Install Chromium
+        working-directory: consumer
+        run: npx playwright install --with-deps chromium
+
+      - name: Bundle consumer script
+        working-directory: consumer
+        run: npx esbuild browser-entry.mjs --bundle --format=esm --platform=browser --outfile=out/bundle.js
+
+      - name: Run in Chromium
+        working-directory: consumer
+        run: node browser-run.mjs out
+
+  ts-consumer-typecheck:
+    name: TS Consumer Typecheck (${{ matrix.format }}, ${{ matrix.resolution }})
+    needs: [ts-build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { format: commonjs, resolution: node10 }
+          - { format: commonjs, resolution: node16 }
+          - { format: module, resolution: node16 }
+          - { format: module, resolution: bundler }
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install package and TypeScript into empty project
+        run: |
+          mkdir consumer
+          cd consumer
+          npm init -y
+          npm pkg set type=${{ matrix.format }}
+          npm install ../package.tgz typescript@5
+
+      - name: Typecheck consumer
+        working-directory: consumer
+        run: |
+          cat > index.ts <<'EOF'
+          import { SingleId, SpatialIdError } from "@airbee-project/spatial-id/spatial-id";
+          import { AllowedIntervals, Interval } from "@airbee-project/spatial-id/time";
+          import { Coordinate } from "@airbee-project/spatial-id/geometry";
+          import { enableParallel } from "@airbee-project/spatial-id/collection";
+          import { SpatialIdMap, SpatialIdSet } from "@airbee-project/spatial-id/collection/mem";
+          import { SpatialIdMap as HttpSpatialIdMap } from "@airbee-project/spatial-id/collection/http";
+          import { Query } from "@airbee-project/spatial-id/query";
+          export const id: SingleId = Coordinate.create(35, 139, 0).singleId(20);
+          export const set = new SpatialIdSet([id.timeWith(Interval.HOUR, 0)]);
+          export const ranges = set.reconstructedTimeRanges(AllowedIntervals.calendar());
+          export const map = new SpatialIdMap([[id, 1]]);
+          export const q: Query<number> = Query.from(map).shiftX(20, 1);
+          export const remote: Promise<HttpSpatialIdMap<number>> = HttpSpatialIdMap.open("https://example.com/a.sid", "u32");
+          export const parallel: Promise<boolean> = enableParallel();
+          export type T = [SpatialIdError];
+          EOF
+          case "${{ matrix.resolution }}" in
+            bundler) module=esnext ;;
+            node10) module=commonjs ;;
+            *) module=node16 ;;
+          esac
+          npx tsc --noEmit --strict --target es2022 --lib es2022,dom --module "$module" --moduleResolution ${{ matrix.resolution }} index.ts
+
   # ブランチ保護の必須チェック用
   ci-success:
     name: ci-success
@@ -254,6 +512,14 @@ jobs:
       - docs
       - docs-nightly
       - deny
+      - ts-check-test
+      - ts-docs
+      - ts-wasm-rust
+      - ts-wasm-consistency
+      - ts-attw
+      - ts-runtime-smoke-test
+      - ts-browser-smoke-test
+      - ts-consumer-typecheck
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
