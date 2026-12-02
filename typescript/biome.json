@@ -16,7 +16,8 @@
       "!src/collection/wasm/gen-parallel",
       "!wasm/*/target",
       "!playground/out",
-      "!docs"
+      "!docs",
+      "!CHANGELOG.md"
     ]
   },
   "formatter": {
