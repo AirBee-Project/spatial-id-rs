@@ -32,10 +32,19 @@
 | `revert`                                        | 以前のコミットの取り消し | `z`                           |
 | `docs`, `test`, `ci`, `build`, `chore`, `style` | コード以外・開発環境     | なし                          |
 
-## Pull Request
+## Issue と Pull Request
+
+### タイトルとラベル
+
+- Issue と Pull Request のタイトルはコミットメッセージと同じ `<type>: <説明>` の形式にし、変更の種別（`feat:`、`fix:`、`docs:` など）をタイトルで区別する。
+- Rust と TypeScript のどちらに関わるかは GitHub のラベルで区別する。
+  - Rust に関わるものには `rust` ラベルを付ける。
+  - TypeScript に関わるものには `typescript` ラベルを付ける。
+  - 両方に関わるものには両方を付け、どちらにも当てはまらないものには付けない。
+
+### Pull Request の作成
 
 - 作業途中のコミットはレビュー前に整理する。
-- タイトルもコミットと同じ形式にする。
 - 本文には変更の目的、関連する issue（`closes #123`）、動作確認の内容を書く。
 
 ## ドキュメント
