@@ -11,7 +11,7 @@ mod tests;
 /// 三角形を表す型。
 ///
 /// ![三角形][triangle]
-#[doc = doc_image!("triangle", "docs/images/triangle.jpg")]
+#[doc = doc_image!("triangle", "rust/docs/images/triangle.jpg")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Triangle {
     points: [Coordinate; 3],

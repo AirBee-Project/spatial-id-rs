@@ -16,6 +16,8 @@ exclude = [
     "/release-plz.toml",
     "/clippy.toml",
     "/CHANGELOG.md",
+    "/docs/images",
+    "/docs/tutorial/images",
 ]
 
 [package.metadata.docs.rs]

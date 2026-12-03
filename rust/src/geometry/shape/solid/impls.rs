@@ -131,7 +131,7 @@ impl CoverSingleIds for Solid {
 /// 立体（左）を、それが覆う [`RangeId`](crate::RangeId)（右）へ変換する。図はズームレベル 21 の例。
 ///
 /// ![立体と、それが覆う範囲ID][solid_cover_range]
-#[doc = doc_image!("solid_cover_range", "docs/images/solid_cover_range.jpg")]
+#[doc = doc_image!("solid_cover_range", "rust/docs/images/solid_cover_range.jpg")]
 impl CoverRangeIds for Solid {
     fn cover_range_ids_with<'a, V, F>(
         &'a self,

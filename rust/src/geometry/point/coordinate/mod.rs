@@ -25,7 +25,7 @@ use crate::{
 /// ```
 ///
 /// ![点][point]
-#[doc = doc_image!("point", "docs/images/point.jpg")]
+#[doc = doc_image!("point", "rust/docs/images/point.jpg")]
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub struct Coordinate {
     latitude: f64,

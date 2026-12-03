@@ -22,7 +22,9 @@ RangeId((RangeId))-->|2log F×2log X×2log Y|FlexId((FlexId))
 FlexId((FlexId))-->|F×X×Y|SingleId((SingleId))
 ```
 
-## `From<T>`
+## Rust
+
+### `From<T>`
 
 1:1の変換を行う。下記の変換を実装している。
 
@@ -30,9 +32,9 @@ FlexId((FlexId))-->|F×X×Y|SingleId((SingleId))
 - `impl From<SingleId> for FlexId`
 - `impl From<FlexId> for RangeId`
 
-## 変換系 Trait
+### 変換系 Trait
 
-### `IntoSingleIds` / `IterSingleIds` / `IntoFlexIds` / `IterFlexIds`
+#### `IntoSingleIds` / `IterSingleIds` / `IntoFlexIds` / `IterFlexIds`
 
 1:多の変換を行う。下記の変換を実装している。
 
