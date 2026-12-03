@@ -78,7 +78,7 @@
 
 ## ドキュメント
 
-rustdoc は日本語・常体で書く（[docs/docs-rule.md](docs/docs-rule.md)）。設計思想は rustdoc ではなく [docs/](docs/) に書き、命名は [docs/method-naming.md](docs/method-naming.md) と [docs/file-naming-conventions.md](docs/file-naming-conventions.md) に従う。
+rustdoc は日本語・常体で書く（[rust/docs/docs-rule.md](rust/docs/docs-rule.md)）。設計思想は rustdoc ではなく [docs/](docs/)（Rust 固有の内容は [rust/docs/](rust/docs/)）に書き、命名は [docs/method-naming.md](docs/method-naming.md) に従う。
 
 ## リリース手順
 

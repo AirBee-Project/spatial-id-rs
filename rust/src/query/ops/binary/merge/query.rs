@@ -8,7 +8,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// 青の A と橙の B（左）を重ね合わせた例（右）。
     ///
     /// ![merge の入力と出力][query_merge]
-    #[doc = doc_image!("query_merge", "docs/images/query_merge.jpg")]
+    #[doc = doc_image!("query_merge", "rust/docs/images/query_merge.jpg")]
     pub fn merge<M2: ReadMode, P: MergePolicy<V>>(
         self,
         other: impl Into<Query<V, M2>>,

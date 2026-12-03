@@ -43,7 +43,7 @@ const range = RangeId.create(24, [0, 3], [14900274, 14900277], [6602553, 6602555
 const temporal = SingleId.create(12, 0, 3638, 1614).timeWith(1800, 809712);
 ```
 
-Rust 版では時間を扱うかどうかを `temporal_id` feature で切り替えます（[詳細](https://github.com/AirBee-Project/spatial-id-rs/blob/main/docs/temporal-id-feature.md)）。
+Rust 版では時間を扱うかどうかを `temporal_id` feature で切り替えます。
 
 ## 図形から空間IDへの高精度な変換
 

@@ -19,7 +19,7 @@ use ring_plane::{project_ring_2d, validate_ring};
 /// 生成時に重複頂点を除き、自己交差と面積を検証するため、常に有効な形状のみが構築される。
 ///
 /// ![多角形][polygon]
-#[doc = doc_image!("polygon", "docs/images/polygon.jpg")]
+#[doc = doc_image!("polygon", "rust/docs/images/polygon.jpg")]
 pub struct Polygon {
     vertices: Vec<Coordinate>,
 }
