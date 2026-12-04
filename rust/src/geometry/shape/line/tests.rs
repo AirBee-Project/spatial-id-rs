@@ -58,6 +58,35 @@ mod cover_single_ids {
         assert_eq!(polyline_ids, expected);
     }
 
+    /// 両端が同一の点である線分は、その点の空間IDを1つだけ返す
+    #[test]
+    fn same_endpoints_return_single_id() {
+        use crate::Point;
+
+        let p = Coordinate::new(35.681236, 139.767125, 10.5).unwrap();
+        let line = Line::new([p, p]);
+        for z in [0u8, 10, 20, 25] {
+            let ids: Vec<_> = line.cover_single_ids(z).unwrap().collect();
+            assert_eq!(ids, [p.single_id(z).unwrap()], "z={z}");
+        }
+    }
+
+    /// 同じ空間ID内に収まるほど近い2点を端点とする線分は、その空間IDを1つだけ返す
+    #[test]
+    fn nearby_endpoints_in_same_voxel_return_single_id() {
+        use crate::Point;
+
+        let p0 = Coordinate::new(35.681236, 139.767125, 10.5).unwrap();
+        let p1 = Coordinate::new(35.681_236_000_1, 139.767_125_000_1, 10.500_000_1).unwrap();
+        let line = Line::new([p0, p1]);
+        for z in [0u8, 10, 20, 25] {
+            // 前提: 2点が同じ空間IDに属している
+            assert_eq!(p0.single_id(z).unwrap(), p1.single_id(z).unwrap(), "z={z}");
+            let ids: Vec<_> = line.cover_single_ids(z).unwrap().collect();
+            assert_eq!(ids, [p0.single_id(z).unwrap()], "z={z}");
+        }
+    }
+
     /// DDAアルゴリズム内部の sqrt() や複数の floor() を経由するため、浮動小数点誤差によって引かれる軌跡ブロック（空間ID群）が変わる可能性が高いケース。
     #[ignore]
     #[test]
