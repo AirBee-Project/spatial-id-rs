@@ -68,7 +68,7 @@ jobs:
           npm pack --pack-destination /tmp/package
 
       - name: Attach tarball to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.release-please.outputs.tag_name }}
           files: /tmp/package/*.tgz
