@@ -21,8 +21,35 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # PR では変更のない言語のジョブを skip する。main への push ではキャッシュを保存するために全部実行する。
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      ts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.ts == 'true' }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            rust:
+              - rust/**
+              - .github/workflows/ci.yml
+            ts:
+              - typescript/**
+              - .github/actions/**
+              - .github/smoke/**
+              - .github/workflows/ci.yml
+
   fmt:
     name: cargo fmt
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults:
@@ -42,6 +69,8 @@ jobs:
 
   clippy:
     name: cargo clippy
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -76,6 +105,8 @@ jobs:
 
   test:
     name: cargo test
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -130,6 +161,8 @@ jobs:
 
   msrv:
     name: MSRV (rust-version)
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -159,6 +192,8 @@ jobs:
 
   docs:
     name: cargo doc
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -195,6 +230,8 @@ jobs:
 
   docs-nightly:
     name: cargo doc (docs.rs settings)
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -223,6 +260,8 @@ jobs:
 
   deny:
     name: cargo deny (${{ matrix.checks }})
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -244,6 +283,8 @@ jobs:
 
   ts-check-test:
     name: TS Typecheck, Lint & Test
+    needs: [changes]
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -259,6 +300,8 @@ jobs:
 
   ts-docs:
     name: TS Docs Check
+    needs: [changes]
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -272,6 +315,9 @@ jobs:
 
   ts-wasm-rust:
     name: Wasm Rust (fmt, clippy)
+    needs: [changes]
+    # Wasm クレートは rust/ に path で依存するので、Rust だけの変更でも壊れうる
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -299,6 +345,8 @@ jobs:
 
   ts-wasm-consistency:
     name: Wasm Consistency
+    needs: [changes]
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     steps:
       - if: github.event_name == 'pull_request'
@@ -321,6 +369,9 @@ jobs:
   # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball を渡す。
   ts-build:
     name: Build Wasm & TS Package
+    needs: [changes]
+    # Wasm クレートは rust/ に path で依存するので、Rust だけの変更でも壊れうる
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-24.04
     # 後続のジョブは読み込みと基本動作を確かめるだけなので、Wasm のビルドで時間のかかる最適化を切る。
     # 配布する Wasm は ts-release が Cargo.toml の設定のままビルドする。
@@ -524,6 +575,7 @@ jobs:
     name: ci-success
     if: always()
     needs:
+      - changes
       - fmt
       - clippy
       - test
@@ -543,7 +595,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Fail if any required job did not succeed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1
 
       - name: All required jobs succeeded
