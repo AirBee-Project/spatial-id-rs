@@ -5,27 +5,37 @@ use std::rc::Rc;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
-/// SpatialIdMap と Query の値として持つ、JS のプリミティブ値。
+/// SpatialIdMap と Query の値として持つ、DiskValue で表せる JS の値。
 ///
-/// 比較は JS の `===` にそろえて、`f64` の `PartialEq` をそのまま使う（`-0.0 == 0.0`、`NaN != NaN`）。
-#[derive(Clone, PartialEq)]
+/// 128 ビットの整数を除く DiskValue のうち、JS のプリミティブで表せるものに限る。
+/// 整数は `Number.isSafeInteger` を満たすものだけを持つ。
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Value {
-    Undefined,
-    Null,
+    /// `()`。JS では `undefined`。
+    Empty,
     Bool(bool),
-    Number(f64),
+    Int(i64),
     String(Arc<str>),
 }
 
 impl Value {
-    pub(crate) const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+
+    /// `Number.isSafeInteger` を満たす数値を整数に直す。
+    pub(crate) fn safe_integer(n: f64) -> Option<i64> {
+        (n.fract() == 0.0 && n.abs() <= Self::MAX_SAFE_INTEGER as f64).then_some(n as i64)
+    }
+
+    /// 安全な整数の範囲を超えると `None`。
+    pub(crate) fn int(n: i64) -> Option<Self> {
+        (n.abs() <= Self::MAX_SAFE_INTEGER).then_some(Self::Int(n))
+    }
 
     pub(crate) fn to_js(&self) -> JsValue {
         match self {
-            Self::Undefined => JsValue::UNDEFINED,
-            Self::Null => JsValue::NULL,
+            Self::Empty => JsValue::UNDEFINED,
             Self::Bool(b) => JsValue::from_bool(*b),
-            Self::Number(n) => JsValue::from_f64(*n),
+            Self::Int(n) => JsValue::from_f64(*n as f64),
             Self::String(s) => JsValue::from_str(s),
         }
     }
@@ -36,7 +46,9 @@ impl TryFrom<&JsValue> for Value {
 
     fn try_from(value: &JsValue) -> Result<Self, Self::Error> {
         if let Some(n) = value.as_f64() {
-            return Ok(Self::Number(n));
+            return Self::safe_integer(n)
+                .map(Self::Int)
+                .ok_or_else(|| TypeError::new("a number value must be a safe integer").into());
         }
         if let Some(s) = value.as_string() {
             return Ok(Self::String(Arc::from(s)));
@@ -45,12 +57,9 @@ impl TryFrom<&JsValue> for Value {
             return Ok(Self::Bool(b));
         }
         if value.is_undefined() {
-            return Ok(Self::Undefined);
+            return Ok(Self::Empty);
         }
-        if value.is_null() {
-            return Ok(Self::Null);
-        }
-        Err(TypeError::new("value must be a number, string, boolean, null, or undefined").into())
+        Err(TypeError::new("value must be a safe integer, string, boolean, or undefined").into())
     }
 }
 

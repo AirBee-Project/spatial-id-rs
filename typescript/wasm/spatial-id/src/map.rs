@@ -5,7 +5,7 @@ use js_sys::Array;
 use spatial_id::collection::mem::SpatialIdMap as Map;
 use wasm_bindgen::prelude::*;
 
-/// 値は JS のプリミティブ（`number | string | boolean | null | undefined`）を保持し、JS の `===` で比べる。
+/// 値は [`Value`] で持つ。
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct SpatialIdMap(pub(crate) Map<Value>);
@@ -23,7 +23,7 @@ impl SpatialIdMap {
             set.0
                 .iter()
                 .flex_ids()
-                .map(|id| (id, Value::Undefined))
+                .map(|id| (id, Value::Empty))
                 .collect(),
         )
     }

@@ -142,12 +142,12 @@ describe("SpatialIdMap の JSON", () => {
   });
 
   it("同じ ref を指すプリミティブ値は、隣り合えば1つにまとまる", () => {
-    const map = SpatialIdMap.fromJSON<boolean | null>({
+    const map = SpatialIdMap.fromJSON<boolean>({
       ...envelope,
       data: [
         {
           name: "",
-          value: [null],
+          value: [true],
           ids: [
             { z: 20, f: [0], x: [0], y: [0], ref: 0 },
             { z: 20, f: [1], x: [0], y: [0], ref: 0 },
@@ -156,7 +156,17 @@ describe("SpatialIdMap の JSON", () => {
       ],
     });
     expect(map.count()).toBe(1);
-    expect(roundTrip(map, SpatialIdMap.fromJSON<null>).count()).toBe(1);
+    expect(roundTrip(map, SpatialIdMap.fromJSON<boolean>).count()).toBe(1);
+  });
+
+  it("JSON の null は undefined として読み、undefined の値は往復で保たれる", () => {
+    const map = new SpatialIdMap<undefined>([
+      [SingleId.create(20, 0, 0, 0), undefined],
+    ]);
+    const restored = roundTrip(map, SpatialIdMap.fromJSON<undefined>);
+    expect([...restored].map(([id, v]) => [String(id), v])).toEqual([
+      ["20/0/0/0", undefined],
+    ]);
   });
 
   it("プリミティブ以外の値を含む JSON は TypeError を投げる", () => {

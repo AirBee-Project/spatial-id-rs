@@ -39,11 +39,10 @@ macro_rules! integer_primitive {
     ($($t:ty),*) => {$(
         impl Primitive for $t {
             fn into_value(self) -> Result<Value, JsValue> {
-                let n = self as f64;
-                if n.abs() > Value::MAX_SAFE_INTEGER {
-                    return Err(RangeError::new("a value exceeds the safe integer range").into());
-                }
-                Ok(Value::Number(n))
+                i64::try_from(self)
+                    .ok()
+                    .and_then(Value::int)
+                    .ok_or_else(|| RangeError::new("a value exceeds the safe integer range").into())
             }
 
             fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> Node<ReadAsync> {

@@ -190,10 +190,11 @@ function encodeTargets(targets: Targets): Float64Array | undefined {
  *   .toMap();
  * ```
  *
- * 数値の演算（{@link Query.falloffX} など）と、数値の規則（`sum` など）は、値が安全な整数（`Number.isSafeInteger`）の
- * ときだけ使える。評価の途中でそうでない値に出会うと、`TypeError` を投げる。
- * 結果が安全な整数の範囲を超えたときは、`RangeError` を投げる。
- * {@link Query.map} などで {@link SpatialIdValue} 以外の値を返したときも、評価時に `TypeError` を投げる。
+ * 数値の演算（{@link Query.falloffX} など）と、数値の規則（`sum` など）は、値が `number` のときだけ使える。
+ * 評価の途中で `number` でない値に出会うと、`TypeError` を投げる。
+ * 結果が安全な整数（`Number.isSafeInteger`）の範囲を超えたときは、`RangeError` を投げる。
+ * {@link Query.map} などで {@link SpatialIdValue} 以外の値（安全な整数でない `number` を含む）を返したときも、
+ * 評価時に `TypeError` を投げる。
  *
  * @typeParam V 値の型。
  * @typeParam M 読み方。HTTP のコレクションを入力に含むと {@link ReadAsync} になり、評価の結果を Promise で返す。
