@@ -430,8 +430,8 @@ export class Query {
      * @param {number} z
      * @param {number} policy
      */
-    zoomOut(z, policy) {
-        const ret = wasm.query_zoomOut(this.__wbg_ptr, z, policy);
+    zoomOutFxy(z, policy) {
+        const ret = wasm.query_zoomOutFxy(this.__wbg_ptr, z, policy);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

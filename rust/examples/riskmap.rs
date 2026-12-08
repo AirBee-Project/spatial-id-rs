@@ -38,7 +38,7 @@ fn main() {
 
     let risk = bldg_risk
         .merge(tran_risk, Max)
-        .zoom_out(23, Average)
+        .zoom_out_fxy(23, Average)
         .filter_values(|v| (0..100).contains(v))
         .get(..)
         .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()

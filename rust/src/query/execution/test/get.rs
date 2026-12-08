@@ -226,7 +226,7 @@ fn get_zoom_out_wrapped_target_matches_whole() {
     let expected = table
         .clone()
         .query()
-        .zoom_out(2, Sum)
+        .zoom_out_fxy(2, Sum)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
@@ -237,7 +237,7 @@ fn get_zoom_out_wrapped_target_matches_whole() {
 
     let lazy_vals: Vec<u32> = table
         .query()
-        .zoom_out(2, Sum)
+        .zoom_out_fxy(2, Sum)
         .get(target)
         .map(Result::unwrap)
         .map(|(_, v)| v)

@@ -491,13 +491,13 @@ impl Query {
         Ok(())
     }
 
-    #[wasm_bindgen(js_name = zoomOut)]
-    pub fn zoom_out(&mut self, z: f64, policy: u8) -> Result<(), JsError> {
+    #[wasm_bindgen(js_name = zoomOutFxy)]
+    pub fn zoom_out_fxy(&mut self, z: f64, policy: u8) -> Result<(), JsError> {
         let z: u8 = integer(z, "z")?;
         let policy = Policy::decode(policy)?;
         let entry = each_mode!(self.pop_for(policy)?, n => match n {
-            Node::Js(q) => Node::Js(any_policy!(policy, p => q.zoom_out(z, p))),
-            Node::Int(q) => Node::Int(int_policy!(policy, p => q.zoom_out(z, p))),
+            Node::Js(q) => Node::Js(any_policy!(policy, p => q.zoom_out_fxy(z, p))),
+            Node::Int(q) => Node::Int(int_policy!(policy, p => q.zoom_out_fxy(z, p))),
         });
         self.stack.push(entry);
         Ok(())

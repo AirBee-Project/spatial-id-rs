@@ -30,7 +30,7 @@ fn zoom_out_average_8_children() {
     // ZoomOut to Z=19 (8 children -> 1 parent)
     let out = table
         .query()
-        .zoom_out(ZoomLevel::new(19).unwrap(), Average)
+        .zoom_out_fxy(ZoomLevel::new(19).unwrap(), Average)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
@@ -58,7 +58,7 @@ fn zoom_out_max_partial_children() {
     // ZoomOut to Z=19 using Max policy
     let out = table
         .query()
-        .zoom_out(19, Max)
+        .zoom_out_fxy(19, Max)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
@@ -87,7 +87,7 @@ fn zoom_out_multiple_parents_commutative_and_non_commutative() {
     let sum_out: Vec<_> = table
         .clone()
         .query()
-        .zoom_out(1, Sum)
+        .zoom_out_fxy(1, Sum)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap()
@@ -98,7 +98,7 @@ fn zoom_out_multiple_parents_commutative_and_non_commutative() {
 
     let avg_out: Vec<_> = table
         .query()
-        .zoom_out(1, Average)
+        .zoom_out_fxy(1, Average)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap()
@@ -193,8 +193,8 @@ fn zoom_out_merges_same_parent_split_by_finer_t() {
     table.insert(c, 100);
 
     for out in [
-        table.clone().query().zoom_out(5, Sum).get(..),
-        table.clone().query().zoom_out(5, Average).get(..),
+        table.clone().query().zoom_out_fxy(5, Sum).get(..),
+        table.clone().query().zoom_out_fxy(5, Average).get(..),
     ] {
         let out: Vec<_> = out.flex_ids().collect::<Result<_, _>>().unwrap();
         let parent = FlexId::new(5, 0, 5, 0, 5, 0).unwrap();
@@ -205,7 +205,7 @@ fn zoom_out_merges_same_parent_split_by_finer_t() {
     }
     let sum = table
         .query()
-        .zoom_out(5, Sum)
+        .zoom_out_fxy(5, Sum)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
@@ -240,7 +240,7 @@ fn zoom_out_resolves_parents_overlapping_in_t() {
 
     let out = table
         .query()
-        .zoom_out(5, Sum)
+        .zoom_out_fxy(5, Sum)
         .get(..)
         .collect::<Result<crate::SpatialIdMap<_>, _>>()
         .unwrap();
@@ -265,7 +265,7 @@ proptest::proptest! {
         let out = table
             .clone()
             .query()
-            .zoom_out(target_z, Sum)
+            .zoom_out_fxy(target_z, Sum)
             .get(..)
             .collect::<Result<crate::SpatialIdMap<_>, _>>()
             .unwrap();

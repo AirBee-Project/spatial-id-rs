@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { SpatialIdMap as HttpSpatialIdMap } from "../../collection/http/spatialIdMap.js";
+import { SpatialIdSet as HttpSpatialIdSet } from "../../collection/http/spatialIdSet.js";
 import { SpatialIdMap } from "../../collection/mem/spatialIdMap.js";
 import { SpatialIdSet } from "../../collection/mem/spatialIdSet.js";
 import { RangeId } from "../../spatial-id/rangeId.js";
 import { SingleId } from "../../spatial-id/singleId.js";
-import { Query } from "../query.js";
+import { Query, type ReadAsync } from "../query.js";
 
 /** z=20 の f=0、y=0 の行の、x 番目の ID。 */
 function at(x: number): SingleId {
@@ -87,7 +89,7 @@ describe("Query の単項演算", () => {
     expect([...row(out).keys()]).toEqual([100, 101, 102]);
   });
 
-  it("zoomOut は子の値を policy でまとめる", () => {
+  it("zoomOutFxy は子の値を policy でまとめる", () => {
     const children = [
       [0, 0, 0, 10],
       [0, 0, 1, 20],
@@ -103,16 +105,18 @@ describe("Query の単項演算", () => {
     );
     const parent = SingleId.create(19, 0, 0, 0);
     expect(
-      [...Query.from(map).zoomOut(19, "average").toMap().get(parent)][0]?.[1],
+      [
+        ...Query.from(map).zoomOutFxy(19, "average").toMap().get(parent),
+      ][0]?.[1],
     ).toBe(45);
     expect(
-      [...Query.from(map).zoomOut(19, "max").toMap().get(parent)][0]?.[1],
+      [...Query.from(map).zoomOutFxy(19, "max").toMap().get(parent)][0]?.[1],
     ).toBe(80);
   });
 
-  it("zoomOut は数値でない値も overwrite でまとめられる", () => {
+  it("zoomOutFxy は数値でない値も overwrite でまとめられる", () => {
     const map = new SpatialIdMap<string>([[SingleId.create(20, 0, 0, 0), "a"]]);
-    const out = Query.from(map).zoomOut(19, "overwrite").get();
+    const out = Query.from(map).zoomOutFxy(19, "overwrite").get();
     expect([...out].map(([id, v]) => [String(id), v])).toEqual([
       ["19/0/0/0", "a"],
     ]);
@@ -355,7 +359,7 @@ describe("Query の評価", () => {
       [SingleId.create(20, 0, 0, 0), Number.MAX_SAFE_INTEGER],
       [SingleId.create(20, 0, 0, 1), 1],
     ]);
-    expect(() => Query.from(parent).zoomOut(19, "sum").get()).toThrow(
+    expect(() => Query.from(parent).zoomOutFxy(19, "sum").get()).toThrow(
       RangeError,
     );
   });
@@ -368,15 +372,44 @@ describe("Query の評価", () => {
   });
 });
 
+describe("コレクションの query()", () => {
+  it("SpatialIdMap の query() は Query.from と同じ結果になる", () => {
+    const map = mapOf([
+      [100, 4],
+      [101, 7],
+    ]);
+    expect(row(map.query().shiftX(20, 3).get())).toEqual(
+      row(Query.from(map).shiftX(20, 3).get()),
+    );
+  });
+
+  it("SpatialIdSet の query() は値を undefined にする", () => {
+    const set = new SpatialIdSet([at(100)]);
+    const out: Query<undefined> = set.query();
+    expect(row(out.get())).toEqual(new Map([[100, undefined]]));
+  });
+
+  it("HTTP のコレクションにも query() があり、ReadAsync の Query を返す", () => {
+    // 評価しないので、型の検査だけを確かめる
+    const fromMap = (m: HttpSpatialIdMap<number>): Query<number, ReadAsync> =>
+      m.query();
+    const fromSet = (s: HttpSpatialIdSet): Query<undefined, ReadAsync> =>
+      s.query();
+    expect([fromMap, fromSet]).toHaveLength(2);
+    expect(HttpSpatialIdMap.prototype.query).toBeTypeOf("function");
+    expect(HttpSpatialIdSet.prototype.query).toBeTypeOf("function");
+  });
+});
+
 describe("Query の型", () => {
   it("値が数値でない Query には、数値の演算と規則を使えない", () => {
     // 評価しないので、型の検査だけを確かめる
     const names = Query.from(new SpatialIdMap<string>());
     // @ts-expect-error 数値の規則は数値の Query でだけ使える
-    names.zoomOut(19, "sum");
+    names.zoomOutFxy(19, "sum");
     // @ts-expect-error 減衰は数値の Query でだけ使える
     names.falloffX(20, 1, "max");
-    names.zoomOut(19, "keepExisting");
+    names.zoomOutFxy(19, "keepExisting");
   });
 
   it("SpatialIdMap と Query の値型はプリミティブに限られる", () => {

@@ -179,12 +179,13 @@ function encodeTargets(targets: Targets): Float64Array | undefined {
 /**
  * {@link SpatialIdSet} や {@link SpatialIdMap} を入力に、演算を組み合わせて変換するクエリ。
  *
- * {@link Query.from} で作り、演算のメソッドをつなげて組み立てる。
+ * コレクションの `query()` か {@link Query.from} で作り、演算のメソッドをつなげて組み立てる。
  * 演算のメソッドは新しい {@link Query} を返し、元の {@link Query} は変わらない。
  * {@link Query.get} や {@link Query.toMap} を呼んだときに評価し、入力のコレクションはその時点の中身を使う。
  *
  * ```ts
- * const risk = Query.from(obstacles)
+ * const risk = obstacles
+ *   .query()
  *   .falloffX(20, 5, "max")
  *   .merge(weather, "sum")
  *   .toMap();
@@ -314,12 +315,12 @@ export class Query<
   }
 
   /**
-   * ズームレベル `z` まで粗くし、同じ ID にまとまる値を `policy` で1つにする。
+   * 空間3軸（F・X・Y）をズームレベル `z` まで粗くし、同じ ID にまとまる値を `policy` で1つにする。
    *
    * 値が数値でなければ、`policy` には `overwrite` か `keepExisting` だけを渡せる。
    */
-  public zoomOut(z: number, policy: PolicyFor<V>): Query<V, M> {
-    return this.chain((raw) => raw.zoomOut(z, POLICY[policy]));
+  public zoomOutFxy(z: number, policy: PolicyFor<V>): Query<V, M> {
+    return this.chain((raw) => raw.zoomOutFxy(z, POLICY[policy]));
   }
 
   private extrude(
@@ -607,6 +608,53 @@ export class Query<
     /* biome-ignore-end lint/complexity/useLiteralKeys: private は要素アクセスでしか読めない */
   }
 }
+
+// collection から query を import すると依存が循環し、collection だけを使うバンドルにも Query が入るので、
+// query() は query の側から各クラスへ足す。query を読み込んだときだけ使える。
+declare module "../collection/mem/spatialIdMap.js" {
+  interface SpatialIdMap<V extends SpatialIdValue> {
+    /** このマップを入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
+    query(): Query<V, ReadSync>;
+  }
+}
+
+declare module "../collection/mem/spatialIdSet.js" {
+  interface SpatialIdSet {
+    /** この集合を入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
+    query(): Query<undefined, ReadSync>;
+  }
+}
+
+declare module "../collection/http/spatialIdMap.js" {
+  interface SpatialIdMap<V extends number | string | boolean> {
+    /** このマップを入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
+    query(): Query<V, ReadAsync>;
+  }
+}
+
+declare module "../collection/http/spatialIdSet.js" {
+  interface SpatialIdSet {
+    /** この集合を入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
+    query(): Query<undefined, ReadAsync>;
+  }
+}
+
+SpatialIdMap.prototype.query = function <V extends SpatialIdValue>(
+  this: SpatialIdMap<V>,
+) {
+  return Query.from(this);
+};
+SpatialIdSet.prototype.query = function (this: SpatialIdSet) {
+  return Query.from(this);
+};
+HttpSpatialIdMap.prototype.query = function <
+  V extends number | string | boolean,
+>(this: HttpSpatialIdMap<V>) {
+  return Query.from(this);
+};
+HttpSpatialIdSet.prototype.query = function (this: HttpSpatialIdSet) {
+  return Query.from(this);
+};
 
 /**
  * 減衰の演算のオプション。

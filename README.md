@@ -105,7 +105,7 @@ let bldg_risk = bldg
 
 let risk = bldg_risk
     .merge(tran_risk, Max)
-    .zoom_out(23, Average)
+    .zoom_out_fxy(23, Average)
     .filter_values(|v| (0..100).contains(v))
     .get(..)
     .collect::<Result<SpatialIdMap<_>, _>>()?;
@@ -114,21 +114,24 @@ let risk = bldg_risk
 **TypeScript**
 
 ```ts
-import { Query } from "@airbee-project/spatial-id/query";
+// query() は query を読み込むと各コレクションに加わる
+import "@airbee-project/spatial-id/query";
 
-const tranRisk = Query.from(tran)
+const tranRisk = tran
+  .query()
   .extrudeF(25, 0, 50, "max")
   .falloffX(25, 10, "max", { pattern: "quadraticIn" })
   .falloffY(25, 10, "max", { pattern: "quadraticIn" });
 
-const bldgRisk = Query.from(bldg)
+const bldgRisk = bldg
+  .query()
   .extrudeF(25, 0, 50, "max")
   .falloffX(25, 10, "max", { pattern: "quadraticIn" })
   .falloffY(25, 10, "max", { pattern: "quadraticIn" });
 
 const risk = bldgRisk
   .merge(tranRisk, "max")
-  .zoomOut(23, "average")
+  .zoomOutFxy(23, "average")
   .filterValues((v) => v >= 0 && v < 100)
   .toMap();
 ```
