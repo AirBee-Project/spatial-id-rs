@@ -121,8 +121,8 @@ cargo yank --version X.Y.Z spatial-id
 ```bash
 cd typescript
 bun install
-bun run ci       # 型チェック、lint、ドキュメントの検証、テスト
 bun run build
+bun run ci       # 型チェック、lint、ドキュメントの検証、テスト
 ```
 
 主なコマンドは次のとおり。

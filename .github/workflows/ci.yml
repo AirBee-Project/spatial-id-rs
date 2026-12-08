@@ -283,7 +283,7 @@ jobs:
 
   ts-check-test:
     name: TS Typecheck, Lint & Test
-    needs: [changes]
+    needs: [changes, ts-build]
     if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -291,6 +291,11 @@ jobs:
         working-directory: typescript
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wasm-gen
+          path: typescript/src/collection/wasm
 
       - uses: ./.github/actions/setup-bun-deps
 
@@ -300,7 +305,7 @@ jobs:
 
   ts-docs:
     name: TS Docs Check
-    needs: [changes]
+    needs: [changes, ts-build]
     if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     defaults:
@@ -308,6 +313,11 @@ jobs:
         working-directory: typescript
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wasm-gen
+          path: typescript/src/collection/wasm
 
       - uses: ./.github/actions/setup-bun-deps
 
@@ -343,30 +353,7 @@ jobs:
       # 配布するのは wasm32 向けなので、そのターゲットで検査する。ホスト向けでは .cargo/config.toml の設定が効かない。
       - run: cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings
 
-  ts-wasm-consistency:
-    name: Wasm Consistency
-    needs: [changes]
-    if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - if: github.event_name == 'pull_request'
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      # rust/src には disk や geometry、テストなど Wasm に影響しない変更も含まれ、
-      # release-plz のバージョン更新でも gen* は変わらないため、Wasm クレート自身だけを監視する。
-      - name: Generated Wasm is updated along with Wasm crate sources
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git diff --quiet "$BASE_SHA"...HEAD -- typescript/wasm/spatial-id && exit 0
-          git diff --quiet "$BASE_SHA"...HEAD -- typescript/src/collection/wasm/gen typescript/src/collection/wasm/gen-parallel \
-            && { echo "::error::typescript/wasm/spatial-id changed but typescript/src/collection/wasm/gen* did not. Run 'bun run build' in typescript/."; exit 1; } \
-            || true
-
-  # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball を渡す。
+  # Wasm とパッケージはここで1回だけビルドし、後続のジョブには tarball と Wasm 生成物を渡す。
   ts-build:
     name: Build Wasm & TS Package
     needs: [changes]
@@ -389,6 +376,14 @@ jobs:
 
       - run: bun run build
         working-directory: typescript
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-gen
+          path: |
+            typescript/src/collection/wasm/gen
+            typescript/src/collection/wasm/gen-parallel
+          retention-days: 1
 
       - name: Pack package
         working-directory: typescript
@@ -586,7 +581,6 @@ jobs:
       - ts-check-test
       - ts-docs
       - ts-wasm-rust
-      - ts-wasm-consistency
       - ts-attw
       - ts-runtime-smoke-test
       - ts-browser-smoke-test

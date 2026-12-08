@@ -136,7 +136,7 @@
     "ci": "bun run check && bun run docs:check && bun run test",
     "docs": "bun scripts/docs-serve.ts",
     "docs:check": "typedoc --options scripts/typedoc.json --emit none --treatWarningsAsErrors",
-    "clean": "rm -rf dist docs coverage wasm/*/target node_modules README.md LICENSE PATENTS"
+    "clean": "rm -rf dist docs coverage src/collection/wasm/gen src/collection/wasm/gen-parallel wasm/*/target node_modules README.md LICENSE PATENTS"
   },
   "keywords": [
     "spatial-id",
