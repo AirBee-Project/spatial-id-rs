@@ -114,14 +114,17 @@ let risk = bldg_risk
 **TypeScript**
 
 ```ts
-import { Query } from "@airbee-project/spatial-id/query";
+// query() は query を読み込むと各コレクションに加わる
+import "@airbee-project/spatial-id/query";
 
-const tranRisk = Query.from(tran)
+const tranRisk = tran
+  .query()
   .extrudeF(25, 0, 50, "max")
   .falloffX(25, 10, "max", { pattern: "quadraticIn" })
   .falloffY(25, 10, "max", { pattern: "quadraticIn" });
 
-const bldgRisk = Query.from(bldg)
+const bldgRisk = bldg
+  .query()
   .extrudeF(25, 0, 50, "max")
   .falloffX(25, 10, "max", { pattern: "quadraticIn" })
   .falloffY(25, 10, "max", { pattern: "quadraticIn" });

@@ -1,10 +1,11 @@
 /**
  * 時空間 ID のコレクションを入力に、演算を組み合わせて変換するクエリ。
  *
- * {@link Query.from} でコレクションから作り、演算のメソッドをつなげて組み立てる。
+ * コレクションの `query()` か {@link Query.from} で作り、演算のメソッドをつなげて組み立てる。
  *
  * ```ts
- * const risk = Query.from(obstacles)
+ * const risk = obstacles
+ *   .query()
  *   .falloffX(20, 5, "max")
  *   .merge(weather, "sum")
  *   .toMap();
@@ -14,7 +15,7 @@
  *
  * ```ts
  * const remote = await SpatialIdMap.open("https://example.com/risk.sid", "uint32");
- * const risk = await Query.from(remote).merge(local, "sum").get(area);
+ * const risk = await remote.query().merge(local, "sum").get(area);
  * ```
  *
  * @disableGroups

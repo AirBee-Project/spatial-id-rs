@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { SpatialIdMap as HttpSpatialIdMap } from "../../collection/http/spatialIdMap.js";
+import { SpatialIdSet as HttpSpatialIdSet } from "../../collection/http/spatialIdSet.js";
 import { SpatialIdMap } from "../../collection/mem/spatialIdMap.js";
 import { SpatialIdSet } from "../../collection/mem/spatialIdSet.js";
 import { RangeId } from "../../spatial-id/rangeId.js";
 import { SingleId } from "../../spatial-id/singleId.js";
-import { Query } from "../query.js";
+import { Query, type ReadAsync } from "../query.js";
 
 /** z=20 の f=0、y=0 の行の、x 番目の ID。 */
 function at(x: number): SingleId {
@@ -367,6 +369,35 @@ describe("Query の評価", () => {
     const query = Query.from(source);
     source[Symbol.dispose]();
     expect(() => query.get()).toThrow();
+  });
+});
+
+describe("コレクションの query()", () => {
+  it("SpatialIdMap の query() は Query.from と同じ結果になる", () => {
+    const map = mapOf([
+      [100, 4],
+      [101, 7],
+    ]);
+    expect(row(map.query().shiftX(20, 3).get())).toEqual(
+      row(Query.from(map).shiftX(20, 3).get()),
+    );
+  });
+
+  it("SpatialIdSet の query() は値を undefined にする", () => {
+    const set = new SpatialIdSet([at(100)]);
+    const out: Query<undefined> = set.query();
+    expect(row(out.get())).toEqual(new Map([[100, undefined]]));
+  });
+
+  it("HTTP のコレクションにも query() があり、ReadAsync の Query を返す", () => {
+    // 評価しないので、型の検査だけを確かめる
+    const fromMap = (m: HttpSpatialIdMap<number>): Query<number, ReadAsync> =>
+      m.query();
+    const fromSet = (s: HttpSpatialIdSet): Query<undefined, ReadAsync> =>
+      s.query();
+    expect([fromMap, fromSet]).toHaveLength(2);
+    expect(HttpSpatialIdMap.prototype.query).toBeTypeOf("function");
+    expect(HttpSpatialIdSet.prototype.query).toBeTypeOf("function");
   });
 });
 
