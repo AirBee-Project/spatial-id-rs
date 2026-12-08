@@ -77,22 +77,22 @@ export class FlexId extends SpatialIdBase {
   }
 
   /** 高度方向のズームレベル。 */
-  public get fZoomLevel(): number {
+  public get fZoomlevel(): number {
     return this.fZoom.value;
   }
 
   /** X 方向のズームレベル。 */
-  public get xZoomLevel(): number {
+  public get xZoomlevel(): number {
     return this.xZoom.value;
   }
 
   /** Y 方向のズームレベル。 */
-  public get yZoomLevel(): number {
+  public get yZoomlevel(): number {
     return this.yZoom.value;
   }
 
   /** 時間軸のズームレベル（0 以上 {@link TZoomLevel.MAX} 以下）。 */
-  public get tZoomLevel(): number {
+  public get tZoomlevel(): number {
     return this.tZoom.value;
   }
 
@@ -202,7 +202,7 @@ export class FlexId extends SpatialIdBase {
 
     if (tPart !== undefined) {
       const [tz, ti] = parseAxis(tPart);
-      return id.withTimeSegment(tz, ti);
+      return id.timeWithSegment(tz, ti);
     }
 
     return id;
@@ -264,7 +264,7 @@ export class FlexId extends SpatialIdBase {
    * {@link FlexId} を {@link RangeId} へ変換する。
    */
   public toRangeId(): RangeId {
-    const maxZoom = Math.max(this.fZoomLevel, this.xZoomLevel, this.yZoomLevel);
+    const maxZoom = Math.max(this.fZoomlevel, this.xZoomlevel, this.yZoomlevel);
     const widen = (zoom: number, index: number): [number, number] => {
       const scale = 2 ** (maxZoom - zoom);
       const start = index * scale;
@@ -273,9 +273,9 @@ export class FlexId extends SpatialIdBase {
 
     return RangeId.createUncheckedWithTime(
       ZoomLevel.createUnchecked(maxZoom),
-      widen(this.fZoomLevel, this.fIndex),
-      widen(this.xZoomLevel, this.xIndex),
-      widen(this.yZoomLevel, this.yIndex),
+      widen(this.fZoomlevel, this.fIndex),
+      widen(this.xZoomlevel, this.xIndex),
+      widen(this.yZoomlevel, this.yIndex),
       Interval.fromZoom(this.tZoom),
       [this.tIndex, this.tIndex],
     );
@@ -300,11 +300,11 @@ export class FlexId extends SpatialIdBase {
    * {@link FlexId} を文字列形式で出力する。
    */
   public toString(): string {
-    const base = `${this.fZoomLevel}/${this.fIndex}|${this.xZoomLevel}/${this.xIndex}|${this.yZoomLevel}/${this.yIndex}`;
+    const base = `${this.fZoomlevel}/${this.fIndex}|${this.xZoomlevel}/${this.xIndex}|${this.yZoomlevel}/${this.yIndex}`;
     if (this.timeIsWhole()) {
       return base;
     }
-    return `${base}|${this.tZoomLevel}/${this.tIndex}`;
+    return `${base}|${this.tZoomlevel}/${this.tIndex}`;
   }
 
   /** {@link FlexId} を複数の {@link SingleId} へ展開する。 */
@@ -313,7 +313,7 @@ export class FlexId extends SpatialIdBase {
   }
 
   /** 自身だけを1つ返す。 */
-  public *[Symbol.iterator](): Generator<FlexId> {
+  public *flexIds(): Generator<FlexId> {
     yield this;
   }
   /** 時間を含まない、空間3次元（F/X/Y）の中心を {@link Coordinate} で返す。 */
@@ -348,7 +348,7 @@ export class FlexId extends SpatialIdBase {
    * @throws {@link SpatialIdError} `ZOutOfRange` 時間軸のズームレベルが範囲外のとき
    * @throws {@link SpatialIdError} `TOutOfRange` `tIndex` が範囲外のとき
    */
-  public withTimeSegment(
+  public timeWithSegment(
     tZoomLevel: TZoomLevel | number,
     tIndex: number,
   ): FlexId {
@@ -387,7 +387,7 @@ export class FlexId extends SpatialIdBase {
   /**
    * この ID が占める絶対秒区間 `[start, end)`（Unix 時刻）を返す。
    */
-  public timeRange(): readonly [number, number] {
+  public secondsRange(): readonly [number, number] {
     const unit = this.tZoom.segmentSeconds();
     return [this.tIndex * unit, (this.tIndex + 1) * unit];
   }

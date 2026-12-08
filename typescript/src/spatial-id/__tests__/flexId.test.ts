@@ -5,13 +5,13 @@ import { FlexId } from "../flexId.js";
 describe("FlexId.create（生成と検証）", () => {
   it("各軸が独立したズームレベルを持て、時間は全時間から始まる", () => {
     const id = FlexId.create(5, 3, 2, 3, 10, 1);
-    expect(id.fZoomLevel).toBe(5);
+    expect(id.fZoomlevel).toBe(5);
     expect(id.fIndex).toBe(3);
-    expect(id.xZoomLevel).toBe(2);
+    expect(id.xZoomlevel).toBe(2);
     expect(id.xIndex).toBe(3);
-    expect(id.yZoomLevel).toBe(10);
+    expect(id.yZoomlevel).toBe(10);
     expect(id.yIndex).toBe(1);
-    expect(id.tZoomLevel).toBe(0);
+    expect(id.tZoomlevel).toBe(0);
     expect(id.tIndex).toBe(0);
   });
 
@@ -23,29 +23,29 @@ describe("FlexId.create（生成と検証）", () => {
 describe("FlexId.createUnchecked（検証なしの生成）", () => {
   it("検証を行わずに値をそのまま保持する", () => {
     const id = FlexId.createUnchecked(2, 99, 2, 0, 2, 0);
-    expect(id.fZoomLevel).toBe(2);
+    expect(id.fZoomlevel).toBe(2);
     expect(id.fIndex).toBe(99);
-    expect(id.tZoomLevel).toBe(0);
+    expect(id.tZoomlevel).toBe(0);
     expect(id.tIndex).toBe(0);
   });
 });
 
 describe("FlexId.withTime（時間セグメントの設定）", () => {
   it("ズーム+インデックスで時間Segmentを設定する(ズーム25=1024秒)", () => {
-    const id = FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(25, 7);
-    expect(id.tZoomLevel).toBe(25);
+    const id = FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(25, 7);
+    expect(id.tZoomlevel).toBe(25);
     expect(id.tIndex).toBe(7);
   });
 
   it("時間ズームの上限35を超えるとエラーを投げる", () => {
     expect(() =>
-      FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(60, 0),
+      FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(60, 0),
     ).toThrow(SpatialIdError);
   });
 
   it("そのズームに対して範囲外の時間インデックスはエラーを投げる", () => {
     expect(() =>
-      FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(2, 99),
+      FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(2, 99),
     ).toThrow(SpatialIdError);
   });
 });
@@ -77,7 +77,7 @@ describe("FlexId.toString（文字列化）", () => {
   });
 
   it("時間付きのFlexIdを{fz}/{fi}|{xz}/{xi}|{yz}/{yi}|{tz}/{ti}形式で出力する（_は使わない）", () => {
-    const flex = FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(25, 7);
+    const flex = FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(25, 7);
     expect(flex.toString()).toBe("5/3|2/3|10/1|25/7");
   });
 
@@ -90,37 +90,37 @@ describe("FlexId.toString（文字列化）", () => {
 describe("FlexId.parse（文字列からの復元）", () => {
   it("全時間の文字列表現から正しく復元できる", () => {
     const flex = FlexId.parse("5/3|2/3|10/1");
-    expect(flex.fZoomLevel).toBe(5);
+    expect(flex.fZoomlevel).toBe(5);
     expect(flex.fIndex).toBe(3);
-    expect(flex.xZoomLevel).toBe(2);
+    expect(flex.xZoomlevel).toBe(2);
     expect(flex.xIndex).toBe(3);
-    expect(flex.yZoomLevel).toBe(10);
+    expect(flex.yZoomlevel).toBe(10);
     expect(flex.yIndex).toBe(1);
     expect(flex.timeIsWhole()).toBe(true);
   });
 
   it("時間付きの文字列表現から正しく復元できる", () => {
     const flex = FlexId.parse("5/3|2/3|10/1|25/7");
-    expect(flex.fZoomLevel).toBe(5);
+    expect(flex.fZoomlevel).toBe(5);
     expect(flex.fIndex).toBe(3);
-    expect(flex.xZoomLevel).toBe(2);
+    expect(flex.xZoomlevel).toBe(2);
     expect(flex.xIndex).toBe(3);
-    expect(flex.yZoomLevel).toBe(10);
+    expect(flex.yZoomlevel).toBe(10);
     expect(flex.yIndex).toBe(1);
-    expect(flex.tZoomLevel).toBe(25);
+    expect(flex.tZoomlevel).toBe(25);
     expect(flex.tIndex).toBe(7);
   });
 
   it("toString()の出力をparse()で元通り復元できる（ラウンドトリップ）", () => {
-    const original = FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(25, 7);
+    const original = FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(25, 7);
     const restored = FlexId.parse(original.toString());
-    expect(restored.fZoomLevel).toBe(original.fZoomLevel);
+    expect(restored.fZoomlevel).toBe(original.fZoomlevel);
     expect(restored.fIndex).toBe(original.fIndex);
-    expect(restored.xZoomLevel).toBe(original.xZoomLevel);
+    expect(restored.xZoomlevel).toBe(original.xZoomlevel);
     expect(restored.xIndex).toBe(original.xIndex);
-    expect(restored.yZoomLevel).toBe(original.yZoomLevel);
+    expect(restored.yZoomlevel).toBe(original.yZoomlevel);
     expect(restored.yIndex).toBe(original.yIndex);
-    expect(restored.tZoomLevel).toBe(original.tZoomLevel);
+    expect(restored.tZoomlevel).toBe(original.tZoomlevel);
     expect(restored.tIndex).toBe(original.tIndex);
   });
 

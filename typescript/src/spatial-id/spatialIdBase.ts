@@ -29,7 +29,12 @@ export abstract class SpatialIdBase implements Iterable<FlexId> {
   public abstract toString(): string;
 
   /** {@link FlexId} のイテレータとして展開する。 */
-  public abstract [Symbol.iterator](): Generator<FlexId>;
+  public abstract flexIds(): Generator<FlexId>;
+
+  /** {@link FlexId} のイテレータとして展開する。 */
+  public [Symbol.iterator](): Generator<FlexId> {
+    return this.flexIds();
+  }
 
   /** この ID を構成する {@link SingleId} のイテレータを返す。 */
   public abstract singleIds(): Generator<SingleId>;
@@ -54,20 +59,20 @@ export abstract class SpatialIdBase implements Iterable<FlexId> {
   ];
 
   /** この ID が占める絶対秒区間 `[start, end)`（Unix 時刻）を返す。 */
-  public abstract timeRange(): readonly [number, number];
+  public abstract secondsRange(): readonly [number, number];
 
   /** 時間の指定を外し、全時間に戻した自身を返す。 */
   public abstract timeCleared(): SpatialId;
 
   /** 全時間を指しているかを判定する。 */
   public timeIsWhole(): boolean {
-    const [start, end] = this.timeRange();
+    const [start, end] = this.secondsRange();
     return start === 0 && end === Interval.MAX_SECONDS;
   }
 
   /** 指定された Unix 時刻（秒）を時間区間に含むかを判定する。 */
   public timeContains(unixSeconds: number): boolean {
-    const [start, end] = this.timeRange();
+    const [start, end] = this.secondsRange();
     return start <= unixSeconds && unixSeconds < end;
   }
 

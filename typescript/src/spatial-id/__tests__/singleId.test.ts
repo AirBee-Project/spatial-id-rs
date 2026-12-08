@@ -81,7 +81,7 @@ describe("SingleId（FlexIdイテレータとしての展開）", () => {
     expect(flexes).toHaveLength(1);
     const [flex] = flexes;
     expect(flex).toBeInstanceOf(FlexId);
-    expect(flex?.tZoomLevel).toBe(25); // 2^(35-25) = 1024
+    expect(flex?.tZoomlevel).toBe(25); // 2^(35-25) = 1024
     expect(flex?.tIndex).toBe(7);
   });
 
@@ -91,7 +91,7 @@ describe("SingleId（FlexIdイテレータとしての展開）", () => {
     expect(flexes.length).toBeGreaterThan(1);
 
     const totalSeconds = flexes.reduce(
-      (sum, f) => sum + 2 ** (35 - f.tZoomLevel),
+      (sum, f) => sum + 2 ** (35 - f.tZoomlevel),
       0,
     );
     expect(totalSeconds).toBe(1800);

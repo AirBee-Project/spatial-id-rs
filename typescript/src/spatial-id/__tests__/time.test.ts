@@ -43,7 +43,7 @@ describe("Interval.indexOf", () => {
   });
 });
 
-describe("timeCleared / timeRange / timeContains", () => {
+describe("timeCleared / secondsRange / timeContains", () => {
   it("timeCleared で全時間に戻る", () => {
     expect(
       SingleId.create(5, 3, 2, 10)
@@ -59,17 +59,17 @@ describe("timeCleared / timeRange / timeContains", () => {
     ).toBe(true);
   });
 
-  it("timeRange は終端を含まない絶対秒区間を返す", () => {
-    expect(SingleId.create(5, 3, 2, 10).timeWith(3600, 5).timeRange()).toEqual([
-      18_000, 21_600,
-    ]);
+  it("secondsRange は終端を含まない絶対秒区間を返す", () => {
     expect(
-      RangeId.create(4, 0, 0, 0).timeWith(3600, [2, 4]).timeRange(),
+      SingleId.create(5, 3, 2, 10).timeWith(3600, 5).secondsRange(),
+    ).toEqual([18_000, 21_600]);
+    expect(
+      RangeId.create(4, 0, 0, 0).timeWith(3600, [2, 4]).secondsRange(),
     ).toEqual([7200, 18_000]);
   });
 
   it("全時間の ID は [0, 2^35] になる", () => {
-    expect(SingleId.create(5, 3, 2, 10).timeRange()).toEqual([
+    expect(SingleId.create(5, 3, 2, 10).secondsRange()).toEqual([
       0,
       Interval.MAX_SECONDS,
     ]);
@@ -147,20 +147,20 @@ describe("TimeSpan", () => {
 describe("FlexId の時間 Segment", () => {
   const base = FlexId.create(5, 3, 2, 3, 10, 1);
 
-  it("withTimeSegment は TZoomLevel も受け付ける", () => {
-    const byNumber = base.withTimeSegment(25, 7);
-    const byZoom = base.withTimeSegment(TZoomLevel.create(25), 7);
+  it("timeWithSegment は TZoomLevel も受け付ける", () => {
+    const byNumber = base.timeWithSegment(25, 7);
+    const byZoom = base.timeWithSegment(TZoomLevel.create(25), 7);
     expect(byZoom.equals(byNumber)).toBe(true);
-    const [start, end] = byZoom.timeRange();
+    const [start, end] = byZoom.secondsRange();
     expect(end - start).toBe(1024);
   });
 
-  it("withTimeSegment は秒数のつもりの値をズームの範囲外として拒む", () => {
-    expectKind(() => base.withTimeSegment(3600, 0), "ZOutOfRange");
-    expectKind(() => base.withTimeSegment(25, 2 ** 25), "TOutOfRange");
+  it("timeWithSegment は秒数のつもりの値をズームの範囲外として拒む", () => {
+    expectKind(() => base.timeWithSegment(3600, 0), "ZOutOfRange");
+    expectKind(() => base.timeWithSegment(25, 2 ** 25), "TOutOfRange");
   });
 
-  it("時間の幅は SingleId / RangeId では i、FlexId では timeRange で読める", () => {
+  it("時間の幅は SingleId / RangeId では i、FlexId では secondsRange で読める", () => {
     const single = SingleId.create(5, 3, 2, 10);
     expect(single.i).toBe(Interval.WHOLE);
     expect(single.timeWith(Interval.HOUR, 1).i).toBe(Interval.HOUR);
@@ -168,9 +168,9 @@ describe("FlexId の時間 Segment", () => {
       1800,
     );
 
-    const [start, end] = base.withTimeSegment(25, 7).timeRange();
+    const [start, end] = base.timeWithSegment(25, 7).secondsRange();
     expect(end - start).toBe(1024);
-    expect(base.timeRange()).toEqual([0, Interval.MAX_SECONDS]);
+    expect(base.secondsRange()).toEqual([0, Interval.MAX_SECONDS]);
   });
 });
 
