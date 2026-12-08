@@ -13,11 +13,9 @@ pub trait DiskValue: Clone {
     /// | `empty` | 空 | `()` | `undefined` |
     /// | `boolean` | 1 バイト。`0` か `1` | `bool` | `boolean` |
     /// | `uint8`〜`uint64` | ビッグエンディアン | `u8`〜`u64` | `number` |
-    /// | `uint128` | ビッグエンディアン | `u128` | なし |
     /// | `int8`〜`int64` | ビッグエンディアン（2 の補数） | `i8`〜`i64` | `number` |
-    /// | `int128` | ビッグエンディアン（2 の補数） | `i128` | なし |
-    /// | `binary(N)` | そのまま | `[u8; N]` | なし |
-    /// | `binary` | そのまま | `Vec<u8>` | なし |
+    /// | `binary(N)` | そのまま | `[u8; N]` | 非対応 |
+    /// | `binary` | そのまま | `Vec<u8>` | 非対応 |
     /// | `string` | UTF-8 | `String` | `string` |
     ///
     /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
@@ -76,12 +74,10 @@ impl_disk_value_for_int!(
     u16 => "uint16",
     u32 => "uint32",
     u64 => "uint64",
-    u128 => "uint128",
     i8 => "int8",
     i16 => "int16",
     i32 => "int32",
     i64 => "int64",
-    i128 => "int128",
 );
 
 impl DiskValue for bool {
