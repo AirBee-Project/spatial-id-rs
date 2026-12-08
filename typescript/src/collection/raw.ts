@@ -111,6 +111,7 @@ export interface RawQuery {
     withId: boolean,
     f: (a: never, b: never) => unknown,
   ): void;
+  transformExpr(kind: number, expr: string): void;
   merge(policy: number): void;
   binary(kind: number): void;
   validate(): void;

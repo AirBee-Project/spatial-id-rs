@@ -77,6 +77,10 @@ export class Query {
     toSetAsync(signal?: AbortSignal | null): Promise<SpatialIdSet>;
     toSet(): SpatialIdSet;
     /**
+     * `kind` は 0 が filter、1 が map、2 が filterMap。filterMap は `null` を返した要素を取り除く。
+     */
+    transformExpr(kind: number, expr: string): void;
+    /**
      * `kind` は 0 が filter、1 が map、2 が filterMap。filterMap は `undefined` を返した要素を取り除く。
      *
      * `withId` のとき `f` は `(flexId, value)`、そうでなければ `(value)` を受け取る。
@@ -198,6 +202,7 @@ export interface InitOutput {
     readonly query_toSet: (a: number) => [number, number, number];
     readonly query_toSetAsync: (a: number, b: number) => any;
     readonly query_transform: (a: number, b: number, c: number, d: any) => [number, number];
+    readonly query_transformExpr: (a: number, b: number, c: number, d: number) => [number, number];
     readonly query_validate: (a: number) => [number, number];
     readonly query_zoomOutFxy: (a: number, b: number, c: number) => [number, number];
     readonly spatialidmap_clear: (a: number) => void;

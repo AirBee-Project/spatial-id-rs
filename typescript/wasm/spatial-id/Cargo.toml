@@ -13,7 +13,8 @@ crate-type = ["cdylib"]
 parallel = ["dep:wasm-bindgen-rayon", "spatial-id/rayon", "dep:talc"]
 
 [dependencies]
-spatial-id = { path = "../../../rust", default-features = false, features = ["temporal_id", "http"] }
+spatial-id = { path = "../../../rust", default-features = false, features = ["temporal_id", "http", "cel"] }
+serde = { version = "1", default-features = false, features = ["alloc"] }
 console_error_panic_hook = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 js-sys = "0.3"

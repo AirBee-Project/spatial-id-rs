@@ -422,3 +422,76 @@ describe("Query の型", () => {
     names.filterMap(() => 1n);
   });
 });
+
+describe("Query の CEL 式", () => {
+  it("filterValuesExpr は条件を満たす値だけを残す", () => {
+    const map = mapOf([
+      [10, 1],
+      [11, 15],
+      [12, 30],
+    ]);
+    const out = map.query().filterValuesExpr("value >= 15").get();
+    expect(row(out)).toEqual(
+      new Map([
+        [11, 15],
+        [12, 30],
+      ]),
+    );
+  });
+
+  it("mapValuesExpr は条件分岐で別の型へ写せる", () => {
+    const map = mapOf([
+      [10, 1],
+      [11, 15],
+      [12, 30],
+    ]);
+    const out = map
+      .query()
+      .mapValuesExpr<string>(
+        "value >= 20 ? 'high' : (value >= 10 ? 'mid' : 'low')",
+      )
+      .get();
+    expect(row(out)).toEqual(
+      new Map([
+        [10, "low"],
+        [11, "mid"],
+        [12, "high"],
+      ]),
+    );
+  });
+
+  it("filterMapValuesExpr は null を取り除き残りを写す", () => {
+    const map = mapOf([
+      [10, 1],
+      [11, 15],
+      [12, 30],
+    ]);
+    const out = map
+      .query()
+      .filterMapValuesExpr<number>("value > 10 ? value * 2 : null")
+      .get();
+    expect(row(out)).toEqual(
+      new Map([
+        [11, 30],
+        [12, 60],
+      ]),
+    );
+  });
+
+  it("構文エラーは validate と評価時に例外を投げる", () => {
+    const map = mapOf([[10, 1]]);
+    const query = map.query().filterValuesExpr("value >=");
+    expect(() => query.validate()).toThrow();
+    expect(() => query.get()).toThrow();
+  });
+
+  it("filterValuesExpr が真偽値以外を返すと例外を投げる", () => {
+    const map = mapOf([[10, 1]]);
+    expect(() => map.query().filterValuesExpr("value + 1").get()).toThrow();
+  });
+
+  it("mapValuesExpr がプリミティブ以外を返すと例外を投げる", () => {
+    const map = mapOf([[10, 1]]);
+    expect(() => map.query().mapValuesExpr("[value]").get()).toThrow();
+  });
+});

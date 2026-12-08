@@ -405,6 +405,20 @@ export class Query {
         return SpatialIdSet.__wrap(ret[0]);
     }
     /**
+     * `kind` は 0 が filter、1 が map、2 が filterMap。filterMap は `null` を返した要素を取り除く。
+     * @param {number} kind
+     * @param {string} expr
+     */
+    transformExpr(kind, expr) {
+        const val2 = +kind;
+        const ptr0 = passStringToWasm0(expr, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.query_transformExpr(this.__wbg_ptr, val2, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * `kind` は 0 が filter、1 が map、2 が filterMap。filterMap は `undefined` を返した要素を取り除く。
      *
      * `withId` のとき `f` は `(flexId, value)`、そうでなければ `(value)` を受け取る。
@@ -1171,12 +1185,12 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 28, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 56, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_24ccb2e25d512e48___convert__closures_____invoke___wasm_bindgen_24ccb2e25d512e48___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_24ccb2e25d512e48___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 22, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 33, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_24ccb2e25d512e48___convert__closures_____invoke_______true_);
             return ret;
         },

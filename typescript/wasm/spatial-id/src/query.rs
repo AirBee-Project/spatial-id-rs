@@ -570,6 +570,22 @@ impl Query {
         Ok(())
     }
 
+    /// `kind` は 0 が filter、1 が map、2 が filterMap。filterMap は `null` を返した要素を取り除く。
+    #[wasm_bindgen(js_name = transformExpr)]
+    pub fn transform_expr(&mut self, kind: u8, expr: &str) -> Result<(), JsError> {
+        let entry = each_mode!(self.pop()?, n => match (kind, n) {
+            (0, Node::Js(q)) => Node::Js(q.filter_values_expr(expr)),
+            (0, Node::Int(q)) => Node::Int(q.filter_values_expr(expr)),
+            (1, Node::Js(q)) => Node::Js(q.map_values_expr::<Value>(expr)),
+            (1, Node::Int(q)) => Node::Js(q.map_values_expr::<Value>(expr)),
+            (2, Node::Js(q)) => Node::Js(q.filter_map_values_expr::<Value>(expr)),
+            (2, Node::Int(q)) => Node::Js(q.filter_map_values_expr::<Value>(expr)),
+            _ => return Err(JsError::new("unknown transform")),
+        });
+        self.stack.push(entry);
+        Ok(())
+    }
+
     /// 積んだ2つを `policy` で重ね合わせる。
     pub fn merge(&mut self, policy: u8) -> Result<(), JsError> {
         let policy = Policy::decode(policy)?;

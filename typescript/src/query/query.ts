@@ -482,6 +482,25 @@ export class Query<
     return this.chain((raw) => raw.transform(TRANSFORM.filterMap, false, f));
   }
 
+  /** 各値を変数 `value` に束縛して CEL 式 `expr` を評価し、`true` を返した要素だけを残す。 */
+  public filterValuesExpr(expr: string): Query<V, M> {
+    return this.chain((raw) => raw.transformExpr(TRANSFORM.filter, expr));
+  }
+
+  /** 各値を変数 `value` に束縛して CEL 式 `expr` を評価し、結果を写す。 */
+  public mapValuesExpr<U extends SpatialIdValue = SpatialIdValue>(
+    expr: string,
+  ): Query<U, M> {
+    return this.chain((raw) => raw.transformExpr(TRANSFORM.map, expr));
+  }
+
+  /** 各値を変数 `value` に束縛して CEL 式 `expr` を評価し、`null` を返した要素を取り除く。 */
+  public filterMapValuesExpr<U extends SpatialIdValue = SpatialIdValue>(
+    expr: string,
+  ): Query<U, M> {
+    return this.chain((raw) => raw.transformExpr(TRANSFORM.filterMap, expr));
+  }
+
   /**
    * `other` と重ね合わせ、重なる部分の値を `policy` で1つにする。片側にしかない部分はそのまま残す。
    *

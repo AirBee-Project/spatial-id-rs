@@ -56,6 +56,7 @@ flume = { version = "0.12", default-features = false, features = ["async"], opti
 crc32c = { version = "0.6", optional = true }
 zerocopy = { version = "0.8", features = ["derive", "alloc"], optional = true }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2"], optional = true }
+cel = { version = "0.16.1", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
@@ -83,6 +84,7 @@ disk = [
 ]
 http = ["std", "unstable", "dep:zerocopy", "dep:crc32c", "dep:reqwest"]
 geojson = ["std", "unstable", "dep:geojson"]
+cel = ["std", "dep:cel"]
 
 [dev-dependencies]
 rand = "0.10.1"
