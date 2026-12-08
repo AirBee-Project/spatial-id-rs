@@ -68,9 +68,7 @@ export class Query {
     merge(policy: number): void;
     constructor();
     pushHttpMap(map: HttpSpatialIdMap): void;
-    pushHttpSet(set: HttpSpatialIdSet): void;
     pushMap(map: SpatialIdMap): void;
-    pushSet(set: SpatialIdSet): void;
     shift(z: number, f: number, x: number, y: number): void;
     toMapAsync(signal?: AbortSignal | null): Promise<SpatialIdMap>;
     toMap(): SpatialIdMap;
@@ -176,9 +174,7 @@ export interface InitOutput {
     readonly query_merge: (a: number, b: number) => [number, number];
     readonly query_new: () => number;
     readonly query_pushHttpMap: (a: number, b: number) => void;
-    readonly query_pushHttpSet: (a: number, b: number) => void;
     readonly query_pushMap: (a: number, b: number) => void;
-    readonly query_pushSet: (a: number, b: number) => void;
     readonly query_shift: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly query_toMap: (a: number) => [number, number, number];
     readonly query_toMapAsync: (a: number, b: number) => any;

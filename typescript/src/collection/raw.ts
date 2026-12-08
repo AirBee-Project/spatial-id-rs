@@ -86,9 +86,7 @@ export interface RawHttpSet {
 export interface RawQuery {
   free(): void;
   pushMap(map: RawMap): void;
-  pushSet(set: RawSet): void;
   pushHttpMap(map: RawHttpMap): void;
-  pushHttpSet(set: RawHttpSet): void;
   shift(z: number, f: number, x: number, y: number): void;
   zoomOutFxy(z: number, policy: number): void;
   extrude(

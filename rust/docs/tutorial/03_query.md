@@ -1,6 +1,6 @@
 # Query の基本
 
-`SpatialIdSet` と `SpatialIdMap` は [`Source`](crate::query::Source) トレイトを実装していて、`query()` で Query を始められる。
+`SpatialIdMap` は [`Source`](crate::query::Source) トレイトを実装していて、`query()` で Query を始められる。
 演算をつないだあと、`get` で評価する範囲を指定し、`collect` で結果を受け取る。
 
 ```rust

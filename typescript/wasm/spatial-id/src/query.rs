@@ -9,7 +9,7 @@
 //! spatial-id-rs の数値の演算は `Ord` や `TryFrom<u64>` を求め、`f64` では使えないためである。
 
 use crate::codec::{Encode, decode_all, encode_entries};
-use crate::http::{HttpSpatialIdMap, HttpSpatialIdSet};
+use crate::http::HttpSpatialIdMap;
 use crate::map::SpatialIdMap;
 use crate::set::SpatialIdSet;
 use crate::value::{Failure, Local, Value};
@@ -464,20 +464,6 @@ impl Query {
     #[wasm_bindgen(js_name = pushHttpMap)]
     pub fn push_http_map(&mut self, map: &HttpSpatialIdMap) {
         self.stack.push(Entry::Async(map.node(&self.failure)));
-    }
-
-    #[wasm_bindgen(js_name = pushHttpSet)]
-    pub fn push_http_set(&mut self, set: &HttpSpatialIdSet) {
-        self.stack.push(Entry::Async(Node::Js(
-            set.query().map_values(|()| Value::Undefined),
-        )));
-    }
-
-    #[wasm_bindgen(js_name = pushSet)]
-    pub fn push_set(&mut self, set: &SpatialIdSet) {
-        self.stack.push(Entry::Sync(Node::Js(
-            set.0.clone().query().map_values(|()| Value::Undefined),
-        )));
     }
 
     pub fn shift(&mut self, z: f64, f: f64, x: f64, y: f64) -> Result<(), JsError> {
