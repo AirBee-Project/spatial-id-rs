@@ -131,7 +131,7 @@ export interface RawQuery {
 
 export interface WasmBackend {
   readonly Query: new () => RawQuery;
-  readonly SpatialIdMap: new () => RawMap;
+  readonly SpatialIdMap: (new () => RawMap) & { fromSet(set: RawSet): RawMap };
   readonly SpatialIdSet: (new () => RawSet) & { fromMap(map: RawMap): RawSet };
   readonly HttpSpatialIdMap: {
     open(url: string, valueType: string): Promise<RawHttpMap>;

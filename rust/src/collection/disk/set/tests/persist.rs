@@ -22,3 +22,24 @@ async fn rejects_locked_file_and_map_file() {
         Err(Error::Storage(StorageError::Incompatible))
     ));
 }
+
+#[compio::test]
+async fn set_and_unit_map_roundtrip() {
+    let file = TempFile::new();
+    let a = SingleId::new(20, 0, 0, 0).unwrap();
+    let b = SingleId::new(20, 5, 0, 0).unwrap();
+
+    let mut set = DiskSet::open(&file.0).await.unwrap();
+    set.insert(a).await.unwrap();
+
+    let mut map = DiskMap::<()>::from(set);
+    assert_eq!(map.get(a).await.unwrap().next().map(|(_, v)| v), Some(()));
+    map.insert(b, ()).await.unwrap();
+    map.commit().await.unwrap();
+
+    let set = DiskSet::from(map);
+    assert!(set.get(a).await.unwrap().next().is_some());
+    assert!(set.get(b).await.unwrap().next().is_some());
+    assert_eq!(set.count().await.unwrap(), 2);
+    set.close().await.unwrap();
+}

@@ -501,6 +501,15 @@ export class SpatialIdMap {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * @param {SpatialIdSet} set
+     * @returns {SpatialIdMap}
+     */
+    static fromSet(set) {
+        _assertClass(set, SpatialIdSet);
+        const ret = wasm.spatialidmap_fromSet(set.__wbg_ptr);
+        return SpatialIdMap.__wrap(ret);
+    }
+    /**
      * @param {Float64Array | number[]} id
      * @returns {[Float64Array, unknown[]]}
      */

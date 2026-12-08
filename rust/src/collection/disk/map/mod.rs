@@ -12,7 +12,7 @@ mod test;
 
 #[derive(Debug)]
 pub struct SpatialIdMap<V> {
-    inner: FlexTreeCore<V>,
+    pub(in crate::collection::disk) inner: FlexTreeCore<V>,
 }
 
 impl<V: DiskValue> SpatialIdMap<V> {

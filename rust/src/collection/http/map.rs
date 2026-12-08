@@ -1,3 +1,4 @@
+use super::set::SpatialIdSet;
 use super::tree::RemoteTree;
 use crate::collection::{SpatialIdIter, format::DiskValue};
 use crate::query::{CancellationToken, QueryStream, ReadAsync, SafeValue, Source};
@@ -9,7 +10,14 @@ use reqwest::{Client, IntoUrl};
 /// HTTP で読む、disk 形式の空間IDごとに値を持つマップ。
 #[derive(Debug)]
 pub struct SpatialIdMap<V> {
-    inner: RemoteTree<V>,
+    pub(super) inner: RemoteTree<V>,
+}
+
+impl From<SpatialIdSet> for SpatialIdMap<()> {
+    /// [`SpatialIdSet`] を [`SpatialIdMap<()>`] へ変換する。
+    fn from(set: SpatialIdSet) -> Self {
+        Self { inner: set.inner }
+    }
 }
 
 impl<V: DiskValue> SpatialIdMap<V> {

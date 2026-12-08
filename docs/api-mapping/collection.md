@@ -9,6 +9,7 @@
 | 働き | Rust (`mem`) | Rust (`disk`) | Rust (`http`) | TypeScript (`mem`) | TypeScript (`http`) |
 |---|---|---|---|---|---|
 | 新規作成 / 開く | `new()` | `open(path)` | `open(url)`, `open_with_client(client, url)` | `new SpatialIdMap(...)`, `create(...)` | `open(url, valueType)` |
+| `SpatialIdSet` から変換する | `From<SpatialIdSet>`, `From<&SpatialIdSet>` | `From<SpatialIdSet>` | `From<SpatialIdSet>` | `from(set)` | — |
 | JSON との相互変換 | `Serialize` / `Deserialize` | — | — | `toJSON()`, `fromJSON(json)` | — |
 | 指定領域へ値を挿入する（上書き） | `insert(target, value)` | `insert(target, value)` | — | `insert(id, value)` | — |
 | 値がない領域にだけ挿入する（既存優先） | `upsert(target, value)` | `upsert(target, value)` | — | — | — |
@@ -44,7 +45,7 @@
 | 働き | Rust (`mem`) | Rust (`disk`) | Rust (`http`) | TypeScript (`mem`) | TypeScript (`http`) |
 |---|---|---|---|---|---|
 | 新規作成 / 開く | `new()` | `open(path)` | `open(url)`, `open_with_client(client, url)` | `new SpatialIdSet(...)`, `create(...)` | `open(url)` |
-| `SpatialIdMap` から変換する | `From<SpatialIdMap>` | — | — | `from(map)` | — |
+| `SpatialIdMap` から変換する | `From<SpatialIdMap<V>>`, `From<&SpatialIdMap<V>>` | `From<SpatialIdMap<()>>` | `From<SpatialIdMap<()>>` | `from(map)` | — |
 | JSON との相互変換 | `Serialize` / `Deserialize` | — | — | `toJSON()`, `fromJSON(json)` | — |
 | 指定領域を挿入する | `insert(target)` | `insert(target)` | — | `insert(id)` | — |
 | 重なる部分を切り取って取得する | `get(target)` | `get(target)` | `get(target)` | `get(id)` | `get(id)` |

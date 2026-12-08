@@ -98,6 +98,7 @@ export class SpatialIdMap {
     difference(other: SpatialIdMap): SpatialIdMap;
     entries(): [Float64Array, unknown[]];
     flatSingleIds(allowed_intervals?: Float64Array | number[] | null): [Float64Array, unknown[]];
+    static fromSet(set: SpatialIdSet): SpatialIdMap;
     getOverlapping(id: Float64Array | number[]): [Float64Array, unknown[]];
     /**
      * 取得系は `[FlexId の数値列, 値の配列]` を返す。`RangeId` と `SingleId` への変換は TS 側で行う。
@@ -205,6 +206,7 @@ export interface InitOutput {
     readonly spatialidmap_difference: (a: number, b: number) => number;
     readonly spatialidmap_entries: (a: number) => any;
     readonly spatialidmap_flatSingleIds: (a: number, b: number, c: number) => [number, number, number];
+    readonly spatialidmap_fromSet: (a: number) => number;
     readonly spatialidmap_get: (a: number, b: number, c: number) => [number, number, number];
     readonly spatialidmap_getOverlapping: (a: number, b: number, c: number) => [number, number, number];
     readonly spatialidmap_insert: (a: number, b: number, c: number, d: any) => [number, number];

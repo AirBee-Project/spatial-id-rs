@@ -5,6 +5,7 @@ import { SingleId } from "../../../spatial-id/singleId.js";
 import { AllowedIntervals } from "../../../time/allowedIntervals.js";
 import { Interval } from "../../../time/interval.js";
 import { SpatialIdMap, type SpatialIdValue } from "../spatialIdMap.js";
+import { SpatialIdSet } from "../spatialIdSet.js";
 
 const first = SingleId.create(4, 3, 2, 1);
 const second = SingleId.create(4, 3, 2, 2);
@@ -303,5 +304,29 @@ describe("SpatialIdMap の時間方向の読み出し", () => {
     expect(map.flatSingleIds().map(([s]) => s.toString())).toEqual([
       "12/0/3638/1614_7200/0",
     ]);
+  });
+});
+
+describe("SpatialIdMap.from", () => {
+  it("集合の各場所に undefined を入れたマップを作る", () => {
+    const set = new SpatialIdSet([first, second]);
+    const map = SpatialIdMap.from(set);
+    expect(singles(map)).toEqual([
+      ["4/3/2/1", undefined],
+      ["4/3/2/2", undefined],
+    ]);
+    expect(set.count()).toBe(2);
+    expect(SpatialIdSet.from(map).count()).toBe(2);
+  });
+
+  it("空の集合からは空のマップを作る", () => {
+    const set = new SpatialIdSet();
+    expect(SpatialIdMap.from(set).isEmpty()).toBe(true);
+  });
+
+  it("解放した集合を渡すと例外を投げる", () => {
+    const set = new SpatialIdSet();
+    set[Symbol.dispose]();
+    expect(() => SpatialIdMap.from(set)).toThrow();
   });
 });
