@@ -20,6 +20,7 @@ import {
   encodeJsonEntry,
   type SpatialIdJson,
 } from "./json.js";
+import type { SpatialIdSet } from "./spatialIdSet.js";
 
 /**
  * {@link SpatialIdMap} と {@link query!Query} の値として持てるプリミティブ型。
@@ -56,6 +57,13 @@ export class SpatialIdMap<V extends SpatialIdValue = SpatialIdValue>
     entries?: Iterable<readonly [SpatialId, V]>,
   ): SpatialIdMap<V> {
     return new SpatialIdMap(entries);
+  }
+
+  /** `set` の各場所に `undefined` を入れたマップを作る。`set` は変わらない。 */
+  public static from(set: SpatialIdSet): SpatialIdMap<undefined> {
+    // 公開型に RawSet を出すと、dist にない Wasm の型定義を .d.ts が参照してしまうので、private のまま読む
+    // biome-ignore lint/complexity/useLiteralKeys: private は要素アクセスでしか読めない
+    return SpatialIdMap.wrap(wasm().SpatialIdMap.fromSet(set["owner"].raw));
   }
 
   /**

@@ -1,4 +1,5 @@
 use crate::codec::{decode, decode_intervals, encode_entries};
+use crate::set::SpatialIdSet;
 use crate::value::Value;
 use js_sys::Array;
 use spatial_id::collection::mem::SpatialIdMap as Map;
@@ -14,6 +15,17 @@ impl SpatialIdMap {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[wasm_bindgen(js_name = fromSet)]
+    pub fn from_set(set: &SpatialIdSet) -> SpatialIdMap {
+        Self(
+            set.0
+                .iter()
+                .flex_ids()
+                .map(|id| (id, Value::Undefined))
+                .collect(),
+        )
     }
 
     pub fn insert(

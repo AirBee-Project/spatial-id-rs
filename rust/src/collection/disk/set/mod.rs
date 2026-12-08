@@ -9,7 +9,7 @@ mod tests;
 
 #[derive(Debug)]
 pub struct SpatialIdSet {
-    inner: FlexTreeCore<()>,
+    pub(in crate::collection::disk) inner: FlexTreeCore<()>,
 }
 
 impl SpatialIdSet {

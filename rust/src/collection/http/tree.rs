@@ -349,3 +349,29 @@ impl<V: DiskValue + SafeValue + 'static> Source for RemoteTree<V> {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::collection::http::{SpatialIdMap, SpatialIdSet};
+
+    #[test]
+    fn set_and_unit_map_roundtrip() {
+        let tree = RemoteTree::<()> {
+            client: Client::new(),
+            url: Url::parse("https://example.com/test.sid").unwrap(),
+            etag: None,
+            roots: [None, None],
+            cache: Mutex::default(),
+            value: PhantomData,
+        };
+        let set = SpatialIdSet { inner: tree };
+        assert!(set.is_empty());
+
+        let map = SpatialIdMap::<()>::from(set);
+        assert!(map.is_empty());
+
+        let set = SpatialIdSet::from(map);
+        assert!(set.is_empty());
+    }
+}
