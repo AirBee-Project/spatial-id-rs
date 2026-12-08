@@ -197,7 +197,7 @@ impl HttpSpatialIdMap {
 
 #[wasm_bindgen]
 impl HttpSpatialIdMap {
-    /// `valueType` はファイルに記録した値の型名（`u8`〜`u64`、`i8`〜`i64`、`bool`、`string`）。
+    /// `valueType` はファイルに記録した値の型名（`uint8`〜`uint64`、`int8`〜`int64`、`boolean`、`string`）。
     pub async fn open(url: String, value_type: String) -> Result<HttpSpatialIdMap, JsValue> {
         async fn open<V: Primitive>(url: String) -> Result<Arc<dyn RemoteMap>, JsValue> {
             let map = http::SpatialIdMap::<V>::open(url)
@@ -206,15 +206,15 @@ impl HttpSpatialIdMap {
             Ok(Arc::new(map))
         }
         let inner = match value_type.as_str() {
-            "u8" => open::<u8>(url).await,
-            "u16" => open::<u16>(url).await,
-            "u32" => open::<u32>(url).await,
-            "u64" => open::<u64>(url).await,
-            "i8" => open::<i8>(url).await,
-            "i16" => open::<i16>(url).await,
-            "i32" => open::<i32>(url).await,
-            "i64" => open::<i64>(url).await,
-            "bool" => open::<bool>(url).await,
+            "uint8" => open::<u8>(url).await,
+            "uint16" => open::<u16>(url).await,
+            "uint32" => open::<u32>(url).await,
+            "uint64" => open::<u64>(url).await,
+            "int8" => open::<i8>(url).await,
+            "int16" => open::<i16>(url).await,
+            "int32" => open::<i32>(url).await,
+            "int64" => open::<i64>(url).await,
+            "boolean" => open::<bool>(url).await,
             "string" => open::<String>(url).await,
             _ => Err(TypeError::new(&format!("unknown value type: {value_type}")).into()),
         }?;

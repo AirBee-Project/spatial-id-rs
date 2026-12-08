@@ -6,7 +6,7 @@ import { RangeId } from "@airbee-project/spatial-id/spatial-id";
 
 const map = await SpatialIdMap.open(
   "https://s3.airbee.jp/public/bldg_risk.sid",
-  "u32",
+  "uint32",
 );
 
 const result = await Query.from(map).get(RangeId.create(0, 0, 0, 0));
