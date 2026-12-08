@@ -14,7 +14,7 @@ export class HttpSpatialIdMap {
     get(id: Float64Array | number[]): Promise<[Float64Array, unknown[]]>;
     isEmpty(): boolean;
     /**
-     * `valueType` はファイルに記録した値の型名（`u8`〜`u64`、`i8`〜`i64`、`bool`、`string`）。
+     * `valueType` はファイルに記録した値の型名（`uint8`〜`uint64`、`int8`〜`int64`、`boolean`、`string`）。
      */
     static open(url: string, value_type: string): Promise<HttpSpatialIdMap>;
     reconstructedTimeRanges(allowed_intervals?: Float64Array | number[] | null): Promise<[Float64Array, unknown[]]>;
@@ -238,10 +238,10 @@ export interface InitOutput {
     readonly wbg_rayon_poolbuilder_numThreads: (a: number) => number;
     readonly wbg_rayon_poolbuilder_receiver: (a: number) => number;
     readonly wbg_rayon_start_worker: (a: number) => void;
-    readonly wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke___js_sys_203269ca31d75db3___Function_fn_wasm_bindgen_ef81ae6e799a8340___JsValue_____wasm_bindgen_ef81ae6e799a8340___sys__Undefined___js_sys_203269ca31d75db3___Function_fn_wasm_bindgen_ef81ae6e799a8340___JsValue_____wasm_bindgen_ef81ae6e799a8340___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke___wasm_bindgen_ef81ae6e799a8340___JsValue__core_fca7d6b6cdd3ae8a___result__Result_____wasm_bindgen_ef81ae6e799a8340___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke___wasm_bindgen_ef81ae6e799a8340___JsValue______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_ef81ae6e799a8340___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly wasm_bindgen_ded49d932420c94b___convert__closures_____invoke___js_sys_b99f72afb83e93d6___Function_fn_wasm_bindgen_ded49d932420c94b___JsValue_____wasm_bindgen_ded49d932420c94b___sys__Undefined___js_sys_b99f72afb83e93d6___Function_fn_wasm_bindgen_ded49d932420c94b___JsValue_____wasm_bindgen_ded49d932420c94b___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_ded49d932420c94b___convert__closures_____invoke___wasm_bindgen_ded49d932420c94b___JsValue__core_761fbcb20dbe0091___result__Result_____wasm_bindgen_ded49d932420c94b___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_ded49d932420c94b___convert__closures_____invoke___wasm_bindgen_ded49d932420c94b___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_ded49d932420c94b___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly memory: WebAssembly.Memory;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

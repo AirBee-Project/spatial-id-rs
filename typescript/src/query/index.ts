@@ -13,7 +13,7 @@
  * HTTP のコレクションを入力に含む Query は {@link ReadAsync} になり、評価に要る範囲だけを取得して Promise で返す。
  *
  * ```ts
- * const remote = await SpatialIdMap.open("https://example.com/risk.sid", "u32");
+ * const remote = await SpatialIdMap.open("https://example.com/risk.sid", "uint32");
  * const risk = await Query.from(remote).merge(local, "sum").get(area);
  * ```
  *

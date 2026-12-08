@@ -7,7 +7,7 @@
  * 読み出しは必要なページだけを取得し、Promise で返す。
  *
  * ```ts
- * const map = await SpatialIdMap.open("https://example.com/risk.sid", "u32");
+ * const map = await SpatialIdMap.open("https://example.com/risk.sid", "uint32");
  * console.log([...(await map.get(SingleId.create(20, 0, 931000, 412000)))]);
  * ```
  *

@@ -19,18 +19,18 @@ import {
 /**
  * {@link SpatialIdMap} で開くファイルに記録された値の型名。
  *
- * 整数の型は `number` で読む。`u64` と `i64` も読めるが、`Number.MAX_SAFE_INTEGER` を超える値を読むと失敗する。
+ * 整数の型は `number` で読む。`uint64` と `int64` も読めるが、`Number.MAX_SAFE_INTEGER` を超える値を読むと失敗する。
  */
 export type DiskValueType =
-  | "u8"
-  | "u16"
-  | "u32"
-  | "u64"
-  | "i8"
-  | "i16"
-  | "i32"
-  | "i64"
-  | "bool"
+  | "uint8"
+  | "uint16"
+  | "uint32"
+  | "uint64"
+  | "int8"
+  | "int16"
+  | "int32"
+  | "int64"
+  | "boolean"
   | "string";
 
 /**
@@ -38,7 +38,7 @@ export type DiskValueType =
  *
  * @inline
  */
-type DiskValueOf<T extends DiskValueType> = T extends "bool"
+type DiskValueOf<T extends DiskValueType> = T extends "boolean"
   ? boolean
   : T extends "string"
     ? string
@@ -51,7 +51,7 @@ type DiskValueOf<T extends DiskValueType> = T extends "bool"
  * 一度取得したページは解放するまで持ち、同じページを取得し直さない。
  *
  * ```ts
- * const map = await SpatialIdMap.open("https://example.com/risk.sid", "u32");
+ * const map = await SpatialIdMap.open("https://example.com/risk.sid", "uint32");
  * console.log(await map.get(SingleId.create(20, 0, 931000, 412000)));
  * ```
  *

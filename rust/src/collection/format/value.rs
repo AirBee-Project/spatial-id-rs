@@ -10,11 +10,12 @@ pub trait DiskValue: Clone {
     ///
     /// | Rust の型 | 名前 | バイト列 |
     /// |---|---|---|
-    /// | `()` | `unit` | 空 |
-    /// | `bool` | `bool` | 1 バイト。`0` か `1` |
-    /// | `u8`〜`u128`、`i8`〜`i128` | Rust の型と同じ | ビッグエンディアン。符号付きは 2 の補数 |
-    /// | `[u8; N]` | `bytes[N]` | そのまま |
-    /// | `Vec<u8>` | `bytes` | そのまま |
+    /// | `()` | `empty` | 空 |
+    /// | `bool` | `boolean` | 1 バイト。`0` か `1` |
+    /// | `u8`〜`u128` | `uint8`〜`uint128` | ビッグエンディアン |
+    /// | `i8`〜`i128` | `int8`〜`int128` | ビッグエンディアン（2 の補数） |
+    /// | `[u8; N]` | `binary(N)` | そのまま |
+    /// | `Vec<u8>` | `binary` | そのまま |
     /// | `String` | `string` | UTF-8 |
     ///
     /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
@@ -31,7 +32,7 @@ pub trait DiskValue: Clone {
 
 impl DiskValue for () {
     fn type_name() -> String {
-        "unit".into()
+        "empty".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -48,10 +49,10 @@ impl DiskValue for () {
 }
 
 macro_rules! impl_disk_value_for_int {
-    ($($int:ty),*) => {$(
+    ($($int:ty => $name:literal),* $(,)?) => {$(
         impl DiskValue for $int {
             fn type_name() -> String {
-                stringify!($int).into()
+                $name.into()
             }
 
             fn encode(&self) -> impl AsRef<[u8]> {
@@ -68,11 +69,22 @@ macro_rules! impl_disk_value_for_int {
     )*};
 }
 
-impl_disk_value_for_int!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128);
+impl_disk_value_for_int!(
+    u8 => "uint8",
+    u16 => "uint16",
+    u32 => "uint32",
+    u64 => "uint64",
+    u128 => "uint128",
+    i8 => "int8",
+    i16 => "int16",
+    i32 => "int32",
+    i64 => "int64",
+    i128 => "int128",
+);
 
 impl DiskValue for bool {
     fn type_name() -> String {
-        "bool".into()
+        "boolean".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -90,7 +102,7 @@ impl DiskValue for bool {
 
 impl<const N: usize> DiskValue for [u8; N] {
     fn type_name() -> String {
-        format!("bytes[{N}]")
+        format!("binary({N})")
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
@@ -104,7 +116,7 @@ impl<const N: usize> DiskValue for [u8; N] {
 
 impl DiskValue for Vec<u8> {
     fn type_name() -> String {
-        "bytes".into()
+        "binary".into()
     }
 
     fn encode(&self) -> impl AsRef<[u8]> {
