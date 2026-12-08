@@ -508,7 +508,7 @@ jobs:
           export const ranges = set.reconstructedTimeRanges(AllowedIntervals.calendar());
           export const map = new SpatialIdMap([[id, 1]]);
           export const q: Query<number> = Query.from(map).shiftX(20, 1);
-          export const remote: Promise<HttpSpatialIdMap<number>> = HttpSpatialIdMap.open("https://example.com/a.sid", "u32");
+          export const remote: Promise<HttpSpatialIdMap<number>> = HttpSpatialIdMap.open("https://example.com/a.sid", "uint32");
           export const parallel: Promise<boolean> = enableParallel();
           export type T = [SpatialIdError];
           EOF
