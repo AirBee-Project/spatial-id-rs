@@ -1,5 +1,5 @@
 // scenario.mjs と同じ内容を、CJS の入口（dist/*.cjs）経由で実行する。
-const { enableParallel } = require("@airbee-project/spatial-id/collection");
+const { enableParallel } = require("@airbee-project/spatial-id");
 const { SpatialIdMap } = require("@airbee-project/spatial-id/collection/mem");
 const { Query } = require("@airbee-project/spatial-id/query");
 const { SingleId } = require("@airbee-project/spatial-id/spatial-id");
