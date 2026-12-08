@@ -171,9 +171,9 @@ println!("{values:?}");
 
 ![値 100 の板（左）から、X 方向へ値を減らしながら広げた例（右）。赤ほど値が大きい][query_falloff_x]
 
-## `zoom_out`
+## `zoom_out_fxy`
 
-ズームレベルを下げて、細かいデータを粗くまとめる。
+空間3軸（F・X・Y）のズームレベルを下げて、細かいデータを粗くまとめる。
 1つの親にまとまる値は `MergePolicy` で1つにする。
 
 ```rust
@@ -190,7 +190,7 @@ map.insert(SingleId::new(20, 9, 931391, 412900)?, 100);
 // 2つは同じ親に入るので、大きいほうの 100 が残る
 let coarse: SpatialIdMap<_> = map
     .query()
-    .zoom_out(19, Max)
+    .zoom_out_fxy(19, Max)
     .get(..)
     .collect::<Result<_, _>>()?;
 
@@ -296,7 +296,7 @@ let bldg_risk = bldg
 
 let risk: SpatialIdMap<_> = bldg_risk
     .merge(tran_risk, Max)
-    .zoom_out(23, Average)
+    .zoom_out_fxy(23, Average)
     .filter_values(|v| (0..100).contains(v))
     .get(..)
     .collect::<Result<_, _>>()?;

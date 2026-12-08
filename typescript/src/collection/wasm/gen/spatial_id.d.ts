@@ -84,7 +84,7 @@ export class Query {
      */
     transform(kind: number, with_id: boolean, f: Function): void;
     validate(): void;
-    zoomOut(z: number, policy: number): void;
+    zoomOutFxy(z: number, policy: number): void;
 }
 
 /**
@@ -185,7 +185,7 @@ export interface InitOutput {
     readonly query_toSetAsync: (a: number, b: number) => any;
     readonly query_transform: (a: number, b: number, c: number, d: any) => [number, number];
     readonly query_validate: (a: number) => [number, number];
-    readonly query_zoomOut: (a: number, b: number, c: number) => [number, number];
+    readonly query_zoomOutFxy: (a: number, b: number, c: number) => [number, number];
     readonly spatialidmap_clear: (a: number) => void;
     readonly spatialidmap_count: (a: number) => number;
     readonly spatialidmap_difference: (a: number, b: number) => number;

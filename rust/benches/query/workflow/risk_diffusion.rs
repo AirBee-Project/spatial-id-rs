@@ -11,7 +11,7 @@ mod utils;
 fn run_query(table: SpatialIdMap<u32>) -> SpatialIdMap<u32> {
     table
         .query()
-        .zoom_out(22, Max)
+        .zoom_out_fxy(22, Max)
         .falloff_f(25, 10, Some(Upper), FalloffPattern::Linear, Max)
         .falloff_x(25, 10, None, FalloffPattern::Linear, Max)
         .falloff_y(25, 10, None, FalloffPattern::Linear, Max)

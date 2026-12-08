@@ -23,7 +23,7 @@ fn bench_zoom_out(c: &mut Criterion) {
                 |t| {
                     let target_level = ZoomLevel::new(lvl).unwrap();
                     t.query()
-                        .zoom_out(target_level, Average)
+                        .zoom_out_fxy(target_level, Average)
                         .get(..)
                         .collect::<Result<spatial_id::collection::mem::SpatialIdMap<_>, _>>()
                         .unwrap()

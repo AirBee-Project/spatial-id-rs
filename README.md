@@ -105,7 +105,7 @@ let bldg_risk = bldg
 
 let risk = bldg_risk
     .merge(tran_risk, Max)
-    .zoom_out(23, Average)
+    .zoom_out_fxy(23, Average)
     .filter_values(|v| (0..100).contains(v))
     .get(..)
     .collect::<Result<SpatialIdMap<_>, _>>()?;
@@ -128,7 +128,7 @@ const bldgRisk = Query.from(bldg)
 
 const risk = bldgRisk
   .merge(tranRisk, "max")
-  .zoomOut(23, "average")
+  .zoomOutFxy(23, "average")
   .filterValues((v) => v >= 0 && v < 100)
   .toMap();
 ```

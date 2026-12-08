@@ -87,7 +87,7 @@ describe("Query の単項演算", () => {
     expect([...row(out).keys()]).toEqual([100, 101, 102]);
   });
 
-  it("zoomOut は子の値を policy でまとめる", () => {
+  it("zoomOutFxy は子の値を policy でまとめる", () => {
     const children = [
       [0, 0, 0, 10],
       [0, 0, 1, 20],
@@ -103,16 +103,18 @@ describe("Query の単項演算", () => {
     );
     const parent = SingleId.create(19, 0, 0, 0);
     expect(
-      [...Query.from(map).zoomOut(19, "average").toMap().get(parent)][0]?.[1],
+      [
+        ...Query.from(map).zoomOutFxy(19, "average").toMap().get(parent),
+      ][0]?.[1],
     ).toBe(45);
     expect(
-      [...Query.from(map).zoomOut(19, "max").toMap().get(parent)][0]?.[1],
+      [...Query.from(map).zoomOutFxy(19, "max").toMap().get(parent)][0]?.[1],
     ).toBe(80);
   });
 
-  it("zoomOut は数値でない値も overwrite でまとめられる", () => {
+  it("zoomOutFxy は数値でない値も overwrite でまとめられる", () => {
     const map = new SpatialIdMap<string>([[SingleId.create(20, 0, 0, 0), "a"]]);
-    const out = Query.from(map).zoomOut(19, "overwrite").get();
+    const out = Query.from(map).zoomOutFxy(19, "overwrite").get();
     expect([...out].map(([id, v]) => [String(id), v])).toEqual([
       ["19/0/0/0", "a"],
     ]);
@@ -355,7 +357,7 @@ describe("Query の評価", () => {
       [SingleId.create(20, 0, 0, 0), Number.MAX_SAFE_INTEGER],
       [SingleId.create(20, 0, 0, 1), 1],
     ]);
-    expect(() => Query.from(parent).zoomOut(19, "sum").get()).toThrow(
+    expect(() => Query.from(parent).zoomOutFxy(19, "sum").get()).toThrow(
       RangeError,
     );
   });
@@ -373,10 +375,10 @@ describe("Query の型", () => {
     // 評価しないので、型の検査だけを確かめる
     const names = Query.from(new SpatialIdMap<string>());
     // @ts-expect-error 数値の規則は数値の Query でだけ使える
-    names.zoomOut(19, "sum");
+    names.zoomOutFxy(19, "sum");
     // @ts-expect-error 減衰は数値の Query でだけ使える
     names.falloffX(20, 1, "max");
-    names.zoomOut(19, "keepExisting");
+    names.zoomOutFxy(19, "keepExisting");
   });
 
   it("SpatialIdMap と Query の値型はプリミティブに限られる", () => {

@@ -314,12 +314,12 @@ export class Query<
   }
 
   /**
-   * ズームレベル `z` まで粗くし、同じ ID にまとまる値を `policy` で1つにする。
+   * 空間3軸（F・X・Y）をズームレベル `z` まで粗くし、同じ ID にまとまる値を `policy` で1つにする。
    *
    * 値が数値でなければ、`policy` には `overwrite` か `keepExisting` だけを渡せる。
    */
-  public zoomOut(z: number, policy: PolicyFor<V>): Query<V, M> {
-    return this.chain((raw) => raw.zoomOut(z, POLICY[policy]));
+  public zoomOutFxy(z: number, policy: PolicyFor<V>): Query<V, M> {
+    return this.chain((raw) => raw.zoomOutFxy(z, POLICY[policy]));
   }
 
   private extrude(

@@ -90,7 +90,7 @@ export interface RawQuery {
   pushHttpMap(map: RawHttpMap): void;
   pushHttpSet(set: RawHttpSet): void;
   shift(z: number, f: number, x: number, y: number): void;
-  zoomOut(z: number, policy: number): void;
+  zoomOutFxy(z: number, policy: number): void;
   extrude(
     axis: number,
     z: number,
