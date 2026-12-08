@@ -3,6 +3,3 @@
 assets/plateau/** linguist-generated=true
 assets/dem/** linguist-generated=true
 **/snapshots/*.snap linguist-generated=true
-# Wasm の生成物は bun run build で作るので PR の差分で折りたたむ
-typescript/src/collection/wasm/gen/** linguist-generated=true
-typescript/src/collection/wasm/gen-parallel/** linguist-generated=true
