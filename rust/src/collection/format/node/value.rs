@@ -46,9 +46,9 @@ mod tests {
 
     #[test]
     fn encode_rejects_value_longer_than_max_len() {
-        assert!(EncodedValue::encode(&vec![0u8; EncodedValue::MAX_LEN]).is_ok());
+        assert!(EncodedValue::encode(&"a".repeat(EncodedValue::MAX_LEN)).is_ok());
         assert_eq!(
-            EncodedValue::encode(&vec![0u8; EncodedValue::MAX_LEN + 1]),
+            EncodedValue::encode(&"a".repeat(EncodedValue::MAX_LEN + 1)),
             Err(StorageError::ValueTooLarge)
         );
     }

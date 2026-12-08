@@ -1,5 +1,5 @@
 use crate::StorageError;
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
 
 /// [`SpatialIdMap`](crate::collection::disk::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
 pub trait DiskValue: Clone {
@@ -14,8 +14,6 @@ pub trait DiskValue: Clone {
     /// | `boolean` | 1 バイト。`0` か `1` | `bool` | `boolean` |
     /// | `uint8`〜`uint64` | ビッグエンディアン | `u8`〜`u64` | `number` |
     /// | `int8`〜`int64` | ビッグエンディアン（2 の補数） | `i8`〜`i64` | `number` |
-    /// | `binary(N)` | そのまま | `[u8; N]` | 非対応 |
-    /// | `binary` | そのまま | `Vec<u8>` | 非対応 |
     /// | `string` | UTF-8 | `String` | `string` |
     ///
     /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
@@ -95,34 +93,6 @@ impl DiskValue for bool {
             [1] => Ok(true),
             _ => Err(StorageError::Corrupt),
         }
-    }
-}
-
-impl<const N: usize> DiskValue for [u8; N] {
-    fn type_name() -> String {
-        format!("binary({N})")
-    }
-
-    fn encode(&self) -> impl AsRef<[u8]> {
-        self
-    }
-
-    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
-        bytes.try_into().map_err(|_| StorageError::Corrupt)
-    }
-}
-
-impl DiskValue for Vec<u8> {
-    fn type_name() -> String {
-        "binary".into()
-    }
-
-    fn encode(&self) -> impl AsRef<[u8]> {
-        self
-    }
-
-    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
-        Ok(bytes.to_vec())
     }
 }
 
