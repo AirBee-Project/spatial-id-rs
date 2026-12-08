@@ -295,7 +295,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: wasm-gen
-          path: typescript/src/collection/wasm
+          path: typescript/src/wasm
 
       - uses: ./.github/actions/setup-bun-deps
 
@@ -317,7 +317,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: wasm-gen
-          path: typescript/src/collection/wasm
+          path: typescript/src/wasm
 
       - uses: ./.github/actions/setup-bun-deps
 
@@ -381,8 +381,8 @@ jobs:
         with:
           name: wasm-gen
           path: |
-            typescript/src/collection/wasm/gen
-            typescript/src/collection/wasm/gen-parallel
+            typescript/src/wasm/gen
+            typescript/src/wasm/gen-parallel
           retention-days: 1
 
       - name: Pack package
@@ -545,7 +545,7 @@ jobs:
           import { SingleId, SpatialIdError } from "@airbee-project/spatial-id/spatial-id";
           import { AllowedIntervals, Interval } from "@airbee-project/spatial-id/time";
           import { Coordinate } from "@airbee-project/spatial-id/geometry";
-          import { enableParallel } from "@airbee-project/spatial-id/collection";
+          import { enableParallel } from "@airbee-project/spatial-id";
           import { SpatialIdMap, SpatialIdSet } from "@airbee-project/spatial-id/collection/mem";
           import { SpatialIdMap as HttpSpatialIdMap } from "@airbee-project/spatial-id/collection/http";
           import { Query } from "@airbee-project/spatial-id/query";

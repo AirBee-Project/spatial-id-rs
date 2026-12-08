@@ -134,7 +134,7 @@ bun run ci       # 型チェック、lint、ドキュメントの検証、テス
 
 ## Wasm のビルド
 
-`typescript/src/collection/wasm/gen`（単一スレッド版）と `typescript/src/collection/wasm/gen-parallel`（並列版）の Wasm は、`rust/` にある `spatial-id` crate から `bun run build` で生成する。必要なツールは次のとおり。
+`typescript/src/wasm/gen`（単一スレッド版）と `typescript/src/wasm/gen-parallel`（並列版）の Wasm は、`rust/` にある `spatial-id` crate から `bun run build` で生成する。必要なツールは次のとおり。
 
 - cargo と `wasm32-unknown-unknown` ターゲット（`rustup target add wasm32-unknown-unknown`）
 - 並列版用の nightly ツールチェインと `rust-src` コンポーネント（`rustup toolchain install nightly --component rust-src`）

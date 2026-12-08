@@ -1,6 +1,7 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": [
+    "../src/index.ts",
     "../src/spatial-id/index.ts",
     "../src/time/index.ts",
     "../src/geometry/index.ts",

@@ -3,6 +3,7 @@
 //! 空間 ID は数値列でやりとりする。形式は [`codec`] にある。
 
 mod codec;
+mod geometry;
 mod http;
 mod map;
 mod query;
@@ -13,6 +14,7 @@ mod value;
 #[global_allocator]
 static ALLOCATOR: talc::wasm_sharded::ShardedTalc = talc::wasm_sharded::ShardedTalc::new();
 
+pub use geometry::*;
 pub use http::{HttpSpatialIdMap, HttpSpatialIdSet};
 pub use map::SpatialIdMap;
 pub use query::Query;

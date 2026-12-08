@@ -1,9 +1,9 @@
 import type { SingleId } from "../../spatial-id/singleId.js";
+import { ZoomLevel } from "../../spatial-id/zoomLevel.js";
+import { decodeSingleIds, wasm } from "../../wasm/runtime.js";
 import type { Coordinate } from "../coordinate.js";
 import { GeometryError } from "../error.js";
-import { Cylinder } from "./cylinder.js";
-import { VoxelSet } from "./shape.js";
-import { Sphere } from "./sphere.js";
+import { callGeometryWasm, encodeCoords } from "../wasm.js";
 
 /**
  * 折れ線に沿った一定の半径（m）の管。
@@ -40,25 +40,17 @@ export class Tube {
    * @throws {@link spatial-id!SpatialIdError} `ZOutOfRange` `z` が範囲外のとき
    */
   public coverSingleIds(z: number): SingleId[] {
-    const first = this.points[0];
-    if (first === undefined) {
+    const zoom = ZoomLevel.create(z);
+    if (this.points.length === 0) {
       return [];
     }
-
-    const ids = new VoxelSet();
-    for (const id of Sphere.create(first, this.radiusM).coverSingleIds(z)) {
-      ids.add(id);
-    }
-    for (let i = 0; i + 1 < this.points.length; i++) {
-      const a = this.points[i] as Coordinate;
-      const b = this.points[i + 1] as Coordinate;
-      for (const id of Cylinder.create(a, b, this.radiusM).coverSingleIds(z)) {
-        ids.add(id);
-      }
-      for (const id of Sphere.create(b, this.radiusM).coverSingleIds(z)) {
-        ids.add(id);
-      }
-    }
-    return ids.values();
+    const ids = callGeometryWasm(() =>
+      wasm().geometryTubeCoverSingleIds(
+        encodeCoords(this.points),
+        this.radiusM,
+        zoom.value,
+      ),
+    );
+    return decodeSingleIds(ids);
   }
 }

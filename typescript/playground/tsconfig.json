@@ -3,6 +3,7 @@
   "compilerOptions": {
     // 自分自身のパッケージ名は補完の候補に出ないので、利用者と同じ import をエディタで補完できるように対応づける
     "paths": {
+      "@airbee-project/spatial-id": ["../src/index.ts"],
       "@airbee-project/spatial-id/spatial-id": ["../src/spatial-id/index.ts"],
       "@airbee-project/spatial-id/time": ["../src/time/index.ts"],
       "@airbee-project/spatial-id/geometry": ["../src/geometry/index.ts"],

@@ -13,7 +13,20 @@
   },
   "type": "module",
   "packageManager": "bun@1.3.11",
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.ts",
   "exports": {
+    ".": {
+      "spatial-id-source": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/index.cjs"
+      }
+    },
     "./spatial-id": {
       "spatial-id-source": "./src/spatial-id/index.ts",
       "import": {
@@ -120,8 +133,8 @@
   "files": [
     "dist",
     "src",
-    "!src/collection/wasm/gen",
-    "!src/collection/wasm/gen-parallel",
+    "!src/wasm/gen",
+    "!src/wasm/gen-parallel",
     "README.md",
     "LICENSE",
     "PATENTS"

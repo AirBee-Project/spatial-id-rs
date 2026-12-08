@@ -20,6 +20,7 @@ run(["bun", "scripts/generate.ts", ...process.argv.slice(2)]);
 
 await build({
   entry: {
+    index: "src/index.ts",
     "spatial-id/index": "src/spatial-id/index.ts",
     "time/index": "src/time/index.ts",
     "geometry/index": "src/geometry/index.ts",

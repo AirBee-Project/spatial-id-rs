@@ -1,6 +1,6 @@
 // 公開物（tarball）を利用者として読み込み、SingleId・collection・query を通しで使う。
 // 単一スレッド版と並列版が、同じ期待値になることを確かめる。
-import { enableParallel } from "@airbee-project/spatial-id/collection";
+import { enableParallel } from "@airbee-project/spatial-id";
 import { SpatialIdMap } from "@airbee-project/spatial-id/collection/mem";
 import { Query } from "@airbee-project/spatial-id/query";
 import { SingleId } from "@airbee-project/spatial-id/spatial-id";
