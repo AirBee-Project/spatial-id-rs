@@ -48,7 +48,7 @@ describe("SpatialIdSet の挿入と for...of", () => {
 
   it("2の冪でない時間は分けて持ち、合わせると元の時間になる", () => {
     const id = SingleId.create(4, 3, 2, 1).timeWith(Interval.HOUR, 5);
-    const ranges = [...new SpatialIdSet([id])].map((r) => r.timeRange());
+    const ranges = [...new SpatialIdSet([id])].map((r) => r.secondsRange());
     const total = ranges.reduce((sum, [start, end]) => sum + end - start, 0);
     expect(total).toBe(3600);
     expect(Math.min(...ranges.map(([start]) => start))).toBe(5 * 3600);

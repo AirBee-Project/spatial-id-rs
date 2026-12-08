@@ -95,9 +95,9 @@ describe("RangeId（FlexIdイテレータとしての展開）", () => {
 
     const covered = new Set<string>();
     for (const f of flexes) {
-      const [fLo, fHi] = widenAxis(f.fZoomLevel, f.fIndex);
-      const [xLo, xHi] = widenAxis(f.xZoomLevel, f.xIndex);
-      const [yLo, yHi] = widenAxis(f.yZoomLevel, f.yIndex);
+      const [fLo, fHi] = widenAxis(f.fZoomlevel, f.fIndex);
+      const [xLo, xHi] = widenAxis(f.xZoomlevel, f.xIndex);
+      const [yLo, yHi] = widenAxis(f.yZoomlevel, f.yIndex);
       for (let fv = fLo; fv <= fHi; fv++) {
         for (let xv = xLo; xv <= xHi; xv++) {
           for (let yv = yLo; yv <= yHi; yv++) {
@@ -120,7 +120,7 @@ describe("RangeId（FlexIdイテレータとしての展開）", () => {
 
     const seconds = new Set<number>();
     for (const f of flexes) {
-      const width = 2 ** (35 - f.tZoomLevel);
+      const width = 2 ** (35 - f.tZoomlevel);
       const start = f.tIndex * width;
       for (let s = start; s < start + width; s++) seconds.add(s);
     }
@@ -141,7 +141,7 @@ describe("SingleId・RangeId・FlexId の相互変換", () => {
   });
 
   it("FlexIdの時間Segmentは、RangeId上の等価なIntervalへ対応する", () => {
-    const flex = FlexId.create(3, 1, 3, 1, 3, 1).withTimeSegment(25, 7); // 2^(35-25)=1024秒
+    const flex = FlexId.create(3, 1, 3, 1, 3, 1).timeWithSegment(25, 7); // 2^(35-25)=1024秒
     const range = flex.toRangeId();
     expect(range.i.seconds()).toBe(1024);
     expect(range.t).toEqual([7, 7]);

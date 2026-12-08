@@ -39,11 +39,13 @@ describe("SpatialId 共通の振る舞い", () => {
     }
   });
 
-  it("Iterable<FlexId> として for-of ループで走査できる", () => {
+  it("flexIds と Iterable<FlexId> で FlexId のイテレータを展開できる", () => {
     for (const id of allIds) {
-      const flexes = [...id];
-      expect(flexes.length).toBeGreaterThan(0);
-      for (const f of flexes) {
+      const fromMethod = [...id.flexIds()];
+      const fromIter = [...id];
+      expect(fromMethod.length).toBeGreaterThan(0);
+      expect(fromMethod.map(String)).toEqual(fromIter.map(String));
+      for (const f of fromMethod) {
         expect(f).toBeInstanceOf(FlexId);
       }
     }
@@ -60,10 +62,10 @@ describe("SpatialId 共通の振る舞い", () => {
     }
   });
 
-  it("時間系メソッド（timeIsWhole, timeRange, timeContains, withoutTime）が動作する", () => {
+  it("時間系メソッド（timeIsWhole, secondsRange, timeContains, timeCleared）が動作する", () => {
     const timedSingle = single.timeWith(Interval.HOUR, 10);
     const timedRange = range.timeWith(Interval.HOUR, 10);
-    const timedFlex = flex.withTimeSegment(25, 7);
+    const timedFlex = flex.timeWithSegment(25, 7);
 
     for (const id of allIds) {
       expect(id.timeIsWhole()).toBe(true);
@@ -126,10 +128,10 @@ describe("equals", () => {
     expect(base.timeWith(Interval.HOUR, 3).equals(base)).toBe(false);
     const flex = FlexId.create(5, 3, 2, 3, 10, 1);
     expect(
-      flex.withTimeSegment(25, 7).equals(flex.withTimeSegment(25, 7)),
+      flex.timeWithSegment(25, 7).equals(flex.timeWithSegment(25, 7)),
     ).toBe(true);
     expect(
-      flex.withTimeSegment(25, 7).equals(flex.withTimeSegment(24, 7)),
+      flex.timeWithSegment(25, 7).equals(flex.timeWithSegment(24, 7)),
     ).toBe(false);
   });
 
@@ -185,13 +187,13 @@ describe("内部の検証なし生成と公開の生成が同じ結果になる"
     }
     for (const flex of range) {
       const rebuilt = FlexId.create(
-        flex.fZoomLevel,
+        flex.fZoomlevel,
         flex.fIndex,
-        flex.xZoomLevel,
+        flex.xZoomlevel,
         flex.xIndex,
-        flex.yZoomLevel,
+        flex.yZoomlevel,
         flex.yIndex,
-      ).withTimeSegment(flex.tZoomLevel, flex.tIndex);
+      ).timeWithSegment(flex.tZoomlevel, flex.tIndex);
       expect(flex.equals(rebuilt)).toBe(true);
     }
   });
@@ -203,7 +205,7 @@ describe("内部の検証なし生成と公開の生成が同じ結果になる"
         .toRangeId()
         .equals(RangeId.create(12, -5, 3638, 1614).timeWith(1800, 100)),
     ).toBe(true);
-    const flex = FlexId.create(5, 3, 2, 3, 10, 1).withTimeSegment(25, 7);
+    const flex = FlexId.create(5, 3, 2, 3, 10, 1).timeWithSegment(25, 7);
     const range = flex.toRangeId();
     expect(range.z).toBe(10);
     expect(range.i.seconds()).toBe(1024);
@@ -221,7 +223,7 @@ describe("範囲の不変性", () => {
     range.f[0] = 9;
     // @ts-expect-error readonly な範囲への代入
     range.t[1] = 9;
-    const [start, end]: readonly [number, number] = range.timeRange();
+    const [start, end]: readonly [number, number] = range.secondsRange();
     expect(end).toBeGreaterThan(start);
   });
 });

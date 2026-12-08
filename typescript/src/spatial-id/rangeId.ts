@@ -314,7 +314,7 @@ export class RangeId extends SpatialIdBase {
   }
 
   /** {@link RangeId} を複数の {@link FlexId} へ展開する。 */
-  public *[Symbol.iterator](): Generator<FlexId> {
+  public *flexIds(): Generator<FlexId> {
     const z = this.z;
     const fSegments = [...RangeId.decomposeF(z, this.f[0], this.f[1])];
     const ySegments = [...RangeId.decompose(this.y[0], this.y[1], z)];
@@ -428,7 +428,7 @@ export class RangeId extends SpatialIdBase {
   /**
    * この ID が占める絶対秒区間 `[start, end)`（Unix 時刻）を返す。
    */
-  public timeRange(): readonly [number, number] {
+  public secondsRange(): readonly [number, number] {
     const unit = this.i.seconds();
     return [this.t[0] * unit, (this.t[1] + 1) * unit];
   }
