@@ -154,6 +154,7 @@ export function decodeJsonMap<V extends SpatialIdValue>(
     if (typeof ref !== "number" || !Object.hasOwn(value, ref)) {
       throw new TypeError(`"ref" must be an index of "value", found ${ref}`);
     }
-    return [decodeJsonEntry(id), value[ref] as V];
+    // JSON には undefined がなく、toJSON で書き出した undefined は JSON.stringify で null になるので、undefined に戻す
+    return [decodeJsonEntry(id), (value[ref] ?? undefined) as V];
   });
 }

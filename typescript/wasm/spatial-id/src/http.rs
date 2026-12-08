@@ -39,11 +39,10 @@ macro_rules! integer_primitive {
     ($($t:ty),*) => {$(
         impl Primitive for $t {
             fn into_value(self) -> Result<Value, JsValue> {
-                let n = self as f64;
-                if n.abs() > Value::MAX_SAFE_INTEGER {
-                    return Err(RangeError::new("a value exceeds the safe integer range").into());
-                }
-                Ok(Value::Number(n))
+                i64::try_from(self)
+                    .ok()
+                    .and_then(Value::int)
+                    .ok_or_else(|| RangeError::new("a value exceeds the safe integer range").into())
             }
 
             fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> Node<ReadAsync> {
@@ -59,6 +58,16 @@ macro_rules! integer_primitive {
 }
 
 integer_primitive!(u8, u16, u32, u64, i8, i16, i32, i64);
+
+impl Primitive for () {
+    fn into_value(self) -> Result<Value, JsValue> {
+        Ok(Value::Empty)
+    }
+
+    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> Node<ReadAsync> {
+        Node::Js(query.map_values(|()| Value::Empty))
+    }
+}
 
 impl Primitive for bool {
     fn into_value(self) -> Result<Value, JsValue> {
@@ -197,7 +206,7 @@ impl HttpSpatialIdMap {
 
 #[wasm_bindgen]
 impl HttpSpatialIdMap {
-    /// `valueType` はファイルに記録した値の型名（`uint8`〜`uint64`、`int8`〜`int64`、`boolean`、`string`）。
+    /// `valueType` はファイルに記録した値の型名（`empty`、`uint8`〜`uint64`、`int8`〜`int64`、`boolean`、`string`）。
     pub async fn open(url: String, value_type: String) -> Result<HttpSpatialIdMap, JsValue> {
         async fn open<V: Primitive>(url: String) -> Result<Arc<dyn RemoteMap>, JsValue> {
             let map = http::SpatialIdMap::<V>::open(url)
@@ -206,6 +215,7 @@ impl HttpSpatialIdMap {
             Ok(Arc::new(map))
         }
         let inner = match value_type.as_str() {
+            "empty" => open::<()>(url).await,
             "uint8" => open::<u8>(url).await,
             "uint16" => open::<u16>(url).await,
             "uint32" => open::<u32>(url).await,

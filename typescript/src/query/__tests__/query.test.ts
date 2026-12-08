@@ -264,11 +264,12 @@ describe("Query の評価", () => {
     expect(() => Query.from(map).shiftX(20, 1).validate()).not.toThrow();
   });
 
-  it("数値の演算で、安全な整数でない値は TypeError を投げる", () => {
-    const halves = mapOf([[0, 1.5]]);
-    expect(() => Query.from(halves).falloffX(20, 2, "sum").get()).toThrow(
-      TypeError,
-    );
+  it("数値の演算で、number でない値は TypeError を投げる", () => {
+    const strings = Query.from(mapOf([[0, 1]])).mapValues(String);
+    expect(() =>
+      // @ts-expect-error 文字列の Query では falloff を使えない
+      strings.falloffX(20, 2, "sum").get(),
+    ).toThrow(TypeError);
   });
 
   it("コールバックが投げた例外をそのまま投げ、以降の要素を評価しない", () => {
@@ -291,23 +292,22 @@ describe("Query の評価", () => {
     expect(visited).toEqual([1]);
   });
 
-  it("安全な整数でない値に出会った時点で評価を打ち切る", () => {
+  it("map が安全な整数でない数値を返した時点で評価を打ち切る", () => {
     const visited: number[] = [];
-    const mixed = mapOf([
-      [0, 1.5],
+    const many = mapOf([
+      [0, 1],
       [1, 2],
       [2, 3],
     ]);
     expect(() =>
-      Query.from(mixed)
+      Query.from(many)
         .mapValues((v) => {
           visited.push(v);
-          return v;
+          return v / 2;
         })
-        .falloffX(20, 1, "max")
         .get(),
     ).toThrow(TypeError);
-    expect(visited).toEqual([1.5]);
+    expect(visited).toEqual([1]);
   });
 
   it("map や filterMap がプリミティブ以外を返すと TypeError で評価を打ち切る", () => {

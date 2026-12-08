@@ -1,5 +1,5 @@
 use crate::StorageError;
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
 
 /// [`SpatialIdMap`](crate::collection::disk::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
 pub trait DiskValue: Clone {
@@ -8,15 +8,13 @@ pub trait DiskValue: Clone {
     ///
     /// ほかの言語からも読めるよう、組み込みの型は言語に依存しない名前を返す。
     ///
-    /// | Rust の型 | 名前 | バイト列 |
-    /// |---|---|---|
-    /// | `()` | `empty` | 空 |
-    /// | `bool` | `boolean` | 1 バイト。`0` か `1` |
-    /// | `u8`〜`u128` | `uint8`〜`uint128` | ビッグエンディアン |
-    /// | `i8`〜`i128` | `int8`〜`int128` | ビッグエンディアン（2 の補数） |
-    /// | `[u8; N]` | `binary(N)` | そのまま |
-    /// | `Vec<u8>` | `binary` | そのまま |
-    /// | `String` | `string` | UTF-8 |
+    /// | 名前 | バイト列 | Rust の型 | TypeScript の型 |
+    /// |---|---|---|---|
+    /// | `empty` | 空 | `()` | `undefined` |
+    /// | `boolean` | 1 バイト。`0` か `1` | `bool` | `boolean` |
+    /// | `uint8`〜`uint64` | ビッグエンディアン | `u8`〜`u64` | `number` |
+    /// | `int8`〜`int64` | ビッグエンディアン（2 の補数） | `i8`〜`i64` | `number` |
+    /// | `string` | UTF-8 | `String` | `string` |
     ///
     /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
     fn type_name() -> String;
@@ -74,12 +72,10 @@ impl_disk_value_for_int!(
     u16 => "uint16",
     u32 => "uint32",
     u64 => "uint64",
-    u128 => "uint128",
     i8 => "int8",
     i16 => "int16",
     i32 => "int32",
     i64 => "int64",
-    i128 => "int128",
 );
 
 impl DiskValue for bool {
@@ -97,34 +93,6 @@ impl DiskValue for bool {
             [1] => Ok(true),
             _ => Err(StorageError::Corrupt),
         }
-    }
-}
-
-impl<const N: usize> DiskValue for [u8; N] {
-    fn type_name() -> String {
-        format!("binary({N})")
-    }
-
-    fn encode(&self) -> impl AsRef<[u8]> {
-        self
-    }
-
-    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
-        bytes.try_into().map_err(|_| StorageError::Corrupt)
-    }
-}
-
-impl DiskValue for Vec<u8> {
-    fn type_name() -> String {
-        "binary".into()
-    }
-
-    fn encode(&self) -> impl AsRef<[u8]> {
-        self
-    }
-
-    fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
-        Ok(bytes.to_vec())
     }
 }
 

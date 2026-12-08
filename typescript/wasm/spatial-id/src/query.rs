@@ -5,8 +5,7 @@
 //!
 //! HTTP のコレクションを入力に含む Query は [`ReadAsync`] になり、`getAsync` などの非同期のメソッドでしか評価できない。
 //!
-//! 値はプリミティブ（[`Value`]）で持ち、数値の演算の手前でだけ `i64` に直す。
-//! spatial-id-rs の数値の演算は `Ord` や `TryFrom<u64>` を求め、`f64` では使えないためである。
+//! 値は [`Value`] で持ち、数値の演算の手前でだけ `i64` に直す。
 
 use crate::codec::{Encode, decode_all, encode_entries};
 use crate::http::HttpSpatialIdMap;
@@ -206,19 +205,9 @@ macro_rules! int_policy {
 }
 
 fn integer<T: TryFrom<i64>>(value: f64, name: &str) -> Result<T, JsError> {
-    let n =
-        (value.fract() == 0.0 && value.abs() <= Value::MAX_SAFE_INTEGER).then_some(value as i64);
-    n.and_then(|n| T::try_from(n).ok())
+    Value::safe_integer(value)
+        .and_then(|n| T::try_from(n).ok())
         .ok_or_else(|| JsError::new(&format!("{name} is out of range: {value}")))
-}
-
-fn safe_integer(value: &Value) -> Option<i64> {
-    match *value {
-        Value::Number(n) if n.fract() == 0.0 && n.abs() <= Value::MAX_SAFE_INTEGER => {
-            Some(n as i64)
-        }
-        _ => None,
-    }
 }
 
 fn falloff_pattern(code: u8) -> Result<FalloffPattern, JsError> {
@@ -282,12 +271,10 @@ impl Query {
             Node::Int(q) => q,
             Node::Js(q) => {
                 let failure = self.failure.clone();
-                q.try_filter_map_values(move |v: Value| {
-                    safe_integer(&v).map(Some).ok_or_else(|| {
-                        failure.fail(
-                            TypeError::new("a numeric query value must be a safe integer").into(),
-                        )
-                    })
+                q.try_filter_map_values(move |v: Value| match v {
+                    Value::Int(n) => Ok(Some(n)),
+                    _ => Err(failure
+                        .fail(TypeError::new("a numeric query value must be an integer").into())),
                 })
             }
         }
@@ -299,13 +286,11 @@ impl Query {
             Node::Int(q) => {
                 let failure = self.failure.clone();
                 q.try_filter_map_values(move |n: i64| {
-                    let f = n as f64;
-                    if f.abs() > Value::MAX_SAFE_INTEGER {
-                        return Err(failure.fail(
+                    Value::int(n).map(Some).ok_or_else(|| {
+                        failure.fail(
                             RangeError::new("a query value exceeds the safe integer range").into(),
-                        ));
-                    }
-                    Ok(Some(Value::Number(f)))
+                        )
+                    })
                 })
             }
         }
@@ -352,7 +337,7 @@ impl Query {
         Ok(match (lhs, rhs) {
             (Node::Js(l), Node::Js(r)) => Node::Js(apply!(l, r)),
             (Node::Int(l), Node::Int(r)) => Node::Int(apply!(l, r)),
-            (Node::Js(l), Node::Int(r)) => Node::Js(apply!(l, r.map_values(|_| Value::Undefined))),
+            (Node::Js(l), Node::Int(r)) => Node::Js(apply!(l, r.map_values(|_| Value::Empty))),
             (Node::Int(l), Node::Js(r)) => Node::Int(apply!(l, r.map_values(|_| 0i64))),
         })
     }

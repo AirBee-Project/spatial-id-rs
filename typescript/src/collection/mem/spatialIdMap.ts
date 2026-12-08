@@ -23,15 +23,18 @@ import {
 import type { SpatialIdSet } from "./spatialIdSet.js";
 
 /**
- * {@link SpatialIdMap} と {@link query!Query} の値として持てるプリミティブ型。
+ * {@link SpatialIdMap} と {@link query!Query} の値として持てる型。
+ *
+ * Rust 版の DiskValue のうち、JS のプリミティブで表せるものに限る。
+ * `number` は安全な整数（`Number.isSafeInteger`）だけを持て、`undefined` は Rust の `()` にあたる。
  */
-export type SpatialIdValue = number | string | boolean | null | undefined;
+export type SpatialIdValue = number | string | boolean | undefined;
 
 /**
  * 時空間 ID の場所ごとに値を持つマップ。
  *
- * 値には {@link SpatialIdValue}（`number`・`string`・`boolean`・`null`・`undefined`）を入れられる。
- * 値は `===` で比べ、同じ値を持つ隣り合った場所は1つにまとめて持つ。`NaN` は自身と等しくないので、`NaN` 同士はまとまらない。
+ * 値には {@link SpatialIdValue}（安全な整数の `number`・`string`・`boolean`・`undefined`）を入れられる。
+ * 値は `===` で比べ、同じ値を持つ隣り合った場所は1つにまとめて持つ。
  */
 export class SpatialIdMap<V extends SpatialIdValue = SpatialIdValue>
   implements Iterable<[RangeId, V]>, Disposable

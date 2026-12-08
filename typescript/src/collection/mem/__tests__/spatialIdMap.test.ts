@@ -36,14 +36,35 @@ describe("SpatialIdMap の挿入と取得", () => {
     expect([...map.get(SingleId.create(4, 3, 4, 1))]).toEqual([]);
   });
 
-  it("プリミティブ値をそのまま保持でき、undefined も消えない", () => {
-    const cases: SpatialIdValue[] = [10, "a", true, false, null, undefined];
+  it("値をそのまま保持でき、undefined も消えない", () => {
+    const cases: SpatialIdValue[] = [
+      10,
+      -Number.MAX_SAFE_INTEGER,
+      Number.MAX_SAFE_INTEGER,
+      "a",
+      true,
+      false,
+      undefined,
+    ];
     for (const value of cases) {
       const map = new SpatialIdMap<SpatialIdValue>([[first, value]]);
       expect(singles(map.get(first))).toEqual([["4/3/2/1", value]]);
     }
-    const nanMap = new SpatialIdMap([[first, Number.NaN]]);
-    expect(Number.isNaN([...nanMap.get(first)][0]?.[1])).toBe(true);
+  });
+
+  it("安全な整数でない数値と null を挿入すると TypeError を投げる", () => {
+    const map = new SpatialIdMap<SpatialIdValue>();
+    for (const value of [
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      expect(() => map.insert(first, value)).toThrow(TypeError);
+    }
+    // @ts-expect-error null は挿入できない
+    expect(() => map.insert(first, null)).toThrow(TypeError);
+    expect(map.isEmpty()).toBe(true);
   });
 
   it("プリミティブ以外の値を挿入すると TypeError を投げる", () => {
@@ -191,7 +212,6 @@ describe("SpatialIdMap の値の比べ方", () => {
     expect(countWith(() => 1)).toBe(1);
     expect(countWith(() => "a")).toBe(1);
     expect(countWith(() => true)).toBe(1);
-    expect(countWith(() => null)).toBe(1);
     expect(countWith(() => undefined)).toBe(1);
   });
 
@@ -200,17 +220,13 @@ describe("SpatialIdMap の値の比べ方", () => {
     expect(countWith(() => (n++ % 2 === 0 ? -0 : 0))).toBe(1);
   });
 
-  it("NaN 同士はまとめない", () => {
-    expect(countWith(() => Number.NaN)).toBe(8);
-  });
-
   it("異なる値や型はまとめない", () => {
     const checker = (even: SpatialIdValue, odd: SpatialIdValue) =>
       new SpatialIdMap<SpatialIdValue>(
         children.map((id) => [id, (id.f + id.x + id.y) % 2 === 0 ? even : odd]),
       ).count();
     expect(checker(1, "1")).toBe(8);
-    expect(checker(null, undefined)).toBe(8);
+    expect(checker(0, undefined)).toBe(8);
     expect(checker(0, false)).toBe(8);
   });
 });
