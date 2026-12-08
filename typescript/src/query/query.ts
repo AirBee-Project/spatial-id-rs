@@ -127,7 +127,7 @@ type Output<M extends ReadMode, T> = M extends ReadAsync ? Promise<T> : T;
  *
  * @inline
  */
-type AnyHttpMap = HttpSpatialIdMap<number | string | boolean>;
+type AnyHttpMap = HttpSpatialIdMap<SpatialIdValue>;
 
 /**
  * 二項演算の相手。{@link Query} か、そのまま {@link Query} の入力にできるコレクション。
@@ -137,7 +137,7 @@ type AnyHttpMap = HttpSpatialIdMap<number | string | boolean>;
 type Source<V extends SpatialIdValue> =
   | Query<V, ReadMode>
   | SpatialIdMap<V>
-  | HttpSpatialIdMap<Extract<V, number | string | boolean>>;
+  | HttpSpatialIdMap<V>;
 
 /**
  * 二項演算の相手 `S` の読み方。
@@ -223,7 +223,7 @@ export class Query<
     source: SpatialIdMap<V>,
   ): Query<V, ReadSync>;
   /** HTTP のマップを入力にした {@link Query} を作る。評価は Promise で返す。 */
-  public static from<V extends number | string | boolean>(
+  public static from<V extends SpatialIdValue>(
     source: HttpSpatialIdMap<V>,
   ): Query<V, ReadAsync>;
   public static from(
@@ -598,7 +598,7 @@ declare module "../collection/mem/spatialIdMap.js" {
 }
 
 declare module "../collection/http/spatialIdMap.js" {
-  interface SpatialIdMap<V extends number | string | boolean> {
+  interface SpatialIdMap<V extends SpatialIdValue> {
     /** このマップを入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
     query(): Query<V, ReadAsync>;
   }
@@ -609,9 +609,9 @@ SpatialIdMap.prototype.query = function <V extends SpatialIdValue>(
 ) {
   return Query.from(this);
 };
-HttpSpatialIdMap.prototype.query = function <
-  V extends number | string | boolean,
->(this: HttpSpatialIdMap<V>) {
+HttpSpatialIdMap.prototype.query = function <V extends SpatialIdValue>(
+  this: HttpSpatialIdMap<V>,
+) {
   return Query.from(this);
 };
 

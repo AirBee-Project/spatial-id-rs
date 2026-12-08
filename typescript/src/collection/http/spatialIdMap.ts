@@ -4,6 +4,7 @@ import type { SingleId } from "../../spatial-id/singleId.js";
 import type { SpatialId } from "../../spatial-id/spatialId.js";
 import type { AllowedIntervals } from "../../time/allowedIntervals.js";
 import { SpatialIdIter } from "../iter.js";
+import type { SpatialIdValue } from "../mem/spatialIdMap.js";
 import {
   decodeEntries,
   decodeIds,
@@ -19,9 +20,10 @@ import {
 /**
  * {@link SpatialIdMap} で開くファイルに記録された値の型名。
  *
- * 整数の型は `number` で読む。`uint64` と `int64` も読めるが、`Number.MAX_SAFE_INTEGER` を超える値を読むと失敗する。
+ * `empty` は `undefined` で、整数の型は `number` で読む。`uint64` と `int64` も読めるが、`Number.MAX_SAFE_INTEGER` を超える値を読むと失敗する。
  */
 export type DiskValueType =
+  | "empty"
   | "uint8"
   | "uint16"
   | "uint32"
@@ -38,11 +40,13 @@ export type DiskValueType =
  *
  * @inline
  */
-type DiskValueOf<T extends DiskValueType> = T extends "boolean"
-  ? boolean
-  : T extends "string"
-    ? string
-    : number;
+type DiskValueOf<T extends DiskValueType> = T extends "empty"
+  ? undefined
+  : T extends "boolean"
+    ? boolean
+    : T extends "string"
+      ? string
+      : number;
 
 /**
  * disk 形式のファイルを HTTP の Range リクエストで読む、読み取り専用のマップ。
@@ -62,7 +66,7 @@ type DiskValueOf<T extends DiskValueType> = T extends "boolean"
  *   `Access-Control-Expose-Headers: ETag` で ETag を公開し、`If-Match` ヘッダーを付けたプリフライトを許可する。
  *   ETag を公開しなくても読めるが、置き換えたファイルを古いページと混ぜて読むことがある。
  */
-export class SpatialIdMap<V extends number | string | boolean = number>
+export class SpatialIdMap<V extends SpatialIdValue = number>
   implements Disposable
 {
   private owner: RawOwner<RawHttpMap>;
