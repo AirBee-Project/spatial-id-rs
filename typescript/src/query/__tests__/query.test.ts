@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SpatialIdMap as HttpSpatialIdMap } from "../../collection/http/spatialIdMap.js";
-import { SpatialIdSet as HttpSpatialIdSet } from "../../collection/http/spatialIdSet.js";
 import { SpatialIdMap } from "../../collection/mem/spatialIdMap.js";
-import { SpatialIdSet } from "../../collection/mem/spatialIdSet.js";
 import { RangeId } from "../../spatial-id/rangeId.js";
 import { SingleId } from "../../spatial-id/singleId.js";
 import { Query, type ReadAsync } from "../query.js";
@@ -210,16 +208,15 @@ describe("Query の二項演算", () => {
   });
 
   it("intersection と difference は値の型が異なる相手を受け付ける", () => {
-    const set = new SpatialIdSet([at(101), at(102)]);
-    expect(row(Query.from(a).intersection(set).get())).toEqual(
+    const labels = new SpatialIdMap<string>([
+      [at(101), "a"],
+      [at(102), "b"],
+    ]);
+    expect(row(Query.from(a).intersection(labels).get())).toEqual(
       new Map([[101, 3]]),
     );
-    expect(row(Query.from(a).difference(set).get())).toEqual(
+    expect(row(Query.from(a).difference(labels).get())).toEqual(
       new Map([[100, 7]]),
-    );
-    const names = new SpatialIdMap<string>([[at(100), "x"]]);
-    expect(row(Query.from(a).difference(names).get())).toEqual(
-      new Map([[101, 3]]),
     );
   });
 });
@@ -260,15 +257,6 @@ describe("Query の評価", () => {
 
   it("toSet は値を捨てた集合を返す", () => {
     expect(ids(Query.from(map).toSet())).toEqual(ids(Query.from(map).get()));
-  });
-
-  it("SpatialIdSet の Query の値は undefined", () => {
-    const out = Query.from(new SpatialIdSet([at(0)]))
-      .shiftX(20, 1)
-      .get();
-    expect([...out].map(([id, v]) => [String(id), v])).toEqual([
-      ["20/0/1/0", undefined],
-    ]);
   });
 
   it("validate は不正なパラメーターで例外を投げる", () => {
@@ -383,21 +371,12 @@ describe("コレクションの query()", () => {
     );
   });
 
-  it("SpatialIdSet の query() は値を undefined にする", () => {
-    const set = new SpatialIdSet([at(100)]);
-    const out: Query<undefined> = set.query();
-    expect(row(out.get())).toEqual(new Map([[100, undefined]]));
-  });
-
   it("HTTP のコレクションにも query() があり、ReadAsync の Query を返す", () => {
     // 評価しないので、型の検査だけを確かめる
     const fromMap = (m: HttpSpatialIdMap<number>): Query<number, ReadAsync> =>
       m.query();
-    const fromSet = (s: HttpSpatialIdSet): Query<undefined, ReadAsync> =>
-      s.query();
-    expect([fromMap, fromSet]).toHaveLength(2);
+    expect(fromMap).toBeTypeOf("function");
     expect(HttpSpatialIdMap.prototype.query).toBeTypeOf("function");
-    expect(HttpSpatialIdSet.prototype.query).toBeTypeOf("function");
   });
 });
 

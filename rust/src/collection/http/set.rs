@@ -1,7 +1,6 @@
 use super::map::SpatialIdMap;
 use super::tree::RemoteTree;
 use crate::collection::SpatialIdIter;
-use crate::query::{CancellationToken, QueryStream, ReadAsync, Source};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use core::iter::FusedIterator;
 use reqwest::{Client, IntoUrl};
@@ -91,18 +90,5 @@ impl SpatialIdSet {
     /// 集合が空かどうかを判定する。
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
-    }
-}
-
-impl Source for SpatialIdSet {
-    type Value = ();
-    type Mode = ReadAsync;
-
-    fn read_async<'a>(
-        &'a self,
-        targets: &'a [RangeId],
-        token: &'a CancellationToken,
-    ) -> QueryStream<'a, ()> {
-        self.inner.read_async(targets, token)
     }
 }

@@ -334,25 +334,11 @@ export class Query {
         wasm.query_pushHttpMap(this.__wbg_ptr, map.__wbg_ptr);
     }
     /**
-     * @param {HttpSpatialIdSet} set
-     */
-    pushHttpSet(set) {
-        _assertClass(set, HttpSpatialIdSet);
-        wasm.query_pushHttpSet(this.__wbg_ptr, set.__wbg_ptr);
-    }
-    /**
      * @param {SpatialIdMap} map
      */
     pushMap(map) {
         _assertClass(map, SpatialIdMap);
         wasm.query_pushMap(this.__wbg_ptr, map.__wbg_ptr);
-    }
-    /**
-     * @param {SpatialIdSet} set
-     */
-    pushSet(set) {
-        _assertClass(set, SpatialIdSet);
-        wasm.query_pushSet(this.__wbg_ptr, set.__wbg_ptr);
     }
     /**
      * @param {number} z

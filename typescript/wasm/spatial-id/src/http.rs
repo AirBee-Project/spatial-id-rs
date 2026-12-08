@@ -269,10 +269,6 @@ impl HttpSpatialIdMap {
 pub struct HttpSpatialIdSet(Arc<http::SpatialIdSet>);
 
 impl HttpSpatialIdSet {
-    pub(crate) fn query(&self) -> Inner<(), ReadAsync> {
-        Shared(self.0.clone()).query()
-    }
-
     fn encode(found: SpatialIdIter<impl Iterator<Item = FlexId>>) -> Float64Array {
         Float64Array::from(encode_ids(found.flex_ids()).as_slice())
     }

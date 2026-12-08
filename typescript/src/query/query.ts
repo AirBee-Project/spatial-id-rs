@@ -1,5 +1,4 @@
 import { SpatialIdMap as HttpSpatialIdMap } from "../collection/http/spatialIdMap.js";
-import { SpatialIdSet as HttpSpatialIdSet } from "../collection/http/spatialIdSet.js";
 import { SpatialIdIter } from "../collection/iter.js";
 import {
   SpatialIdMap,
@@ -148,7 +147,7 @@ type Source<V extends SpatialIdValue> =
 type ModeOf<S> =
   S extends Query<infer _, infer M>
     ? M
-    : S extends AnyHttpMap | HttpSpatialIdSet
+    : S extends AnyHttpMap
       ? ReadAsync
       : ReadSync;
 
@@ -177,7 +176,7 @@ function encodeTargets(targets: Targets): Float64Array | undefined {
 }
 
 /**
- * {@link SpatialIdSet} や {@link SpatialIdMap} を入力に、演算を組み合わせて変換するクエリ。
+ * {@link SpatialIdMap} を入力に、演算を組み合わせて変換するクエリ。
  *
  * コレクションの `query()` か {@link Query.from} で作り、演算のメソッドをつなげて組み立てる。
  * 演算のメソッドは新しい {@link Query} を返し、元の {@link Query} は変わらない。
@@ -196,7 +195,7 @@ function encodeTargets(targets: Targets): Float64Array | undefined {
  * 結果が安全な整数の範囲を超えたときは、`RangeError` を投げる。
  * {@link Query.map} などで {@link SpatialIdValue} 以外の値を返したときも、評価時に `TypeError` を投げる。
  *
- * @typeParam V 値の型。{@link SpatialIdSet} から作ったときは `undefined`
+ * @typeParam V 値の型。
  * @typeParam M 読み方。HTTP のコレクションを入力に含むと {@link ReadAsync} になり、評価の結果を Promise で返す。
  */
 export class Query<
@@ -222,55 +221,34 @@ export class Query<
   public static from<V extends SpatialIdValue>(
     source: SpatialIdMap<V>,
   ): Query<V, ReadSync>;
-  /** 値を持たない集合を入力にした {@link Query} を作る。値はすべて `undefined` になる。 */
-  public static from(source: SpatialIdSet): Query<undefined, ReadSync>;
   /** HTTP のマップを入力にした {@link Query} を作る。評価は Promise で返す。 */
   public static from<V extends number | string | boolean>(
     source: HttpSpatialIdMap<V>,
   ): Query<V, ReadAsync>;
-  /** HTTP の集合を入力にした {@link Query} を作る。値はすべて `undefined` になり、評価は Promise で返す。 */
-  public static from(source: HttpSpatialIdSet): Query<undefined, ReadAsync>;
   public static from(
-    source:
-      | SpatialIdMap<SpatialIdValue>
-      | SpatialIdSet
-      | AnyHttpMap
-      | HttpSpatialIdSet,
+    source: SpatialIdMap<SpatialIdValue> | AnyHttpMap,
   ): Query<SpatialIdValue, ReadMode> {
     return Query.of(source);
   }
 
   /** `source` を Wasm の Query に積む。解放済みかは評価するときに確かめるので、Wasm の値は積むときに読む。 */
   private static input(
-    source:
-      | SpatialIdMap<SpatialIdValue>
-      | SpatialIdSet
-      | AnyHttpMap
-      | HttpSpatialIdSet,
+    source: SpatialIdMap<SpatialIdValue> | AnyHttpMap,
   ): Emit {
     // 公開型に Wasm の値の型を出すと、dist にない Wasm の型定義を .d.ts が参照してしまうので、private のまま読む
     /* biome-ignore-start lint/complexity/useLiteralKeys: private は要素アクセスでしか読めない */
-    if (source instanceof SpatialIdSet) {
-      return (raw) => raw.pushSet(source["owner"].raw);
-    }
     if (source instanceof HttpSpatialIdMap) {
       return (raw) => raw.pushHttpMap(source["owner"].raw);
-    }
-    if (source instanceof HttpSpatialIdSet) {
-      return (raw) => raw.pushHttpSet(source["owner"].raw);
     }
     return (raw) => raw.pushMap(source["owner"].raw);
     /* biome-ignore-end lint/complexity/useLiteralKeys: private は要素アクセスでしか読めない */
   }
 
   private static of(
-    source: Source<SpatialIdValue> | SpatialIdSet | HttpSpatialIdSet,
+    source: Source<SpatialIdValue>,
   ): Query<SpatialIdValue, ReadMode> {
     if (source instanceof Query) return source;
-    return new Query(
-      Query.input(source),
-      source instanceof HttpSpatialIdMap || source instanceof HttpSpatialIdSet,
-    );
+    return new Query(Query.input(source), source instanceof HttpSpatialIdMap);
   }
 
   private chain<U extends SpatialIdValue>(
@@ -283,7 +261,7 @@ export class Query<
   }
 
   private binary<S>(
-    source: Source<SpatialIdValue> | SpatialIdSet | HttpSpatialIdSet,
+    source: Source<SpatialIdValue>,
     op: (raw: RawQuery) => void,
   ): Query<V, Join<M, ModeOf<S>>> {
     const other = Query.of(source);
@@ -496,16 +474,16 @@ export class Query<
   }
 
   /** `other` と重なる部分だけを、このクエリの値で残す。`other` の値の型は問わない。読み方は {@link Query.merge} と同じく決まる。 */
-  public intersection<
-    S extends Source<SpatialIdValue> | SpatialIdSet | HttpSpatialIdSet,
-  >(other: S): Query<V, Join<M, ModeOf<S>>> {
+  public intersection<S extends Source<SpatialIdValue>>(
+    other: S,
+  ): Query<V, Join<M, ModeOf<S>>> {
     return this.binary<S>(other, (raw) => raw.binary(0));
   }
 
   /** `other` と重なる部分を取り除く。`other` の値の型は問わない。読み方は {@link Query.merge} と同じく決まる。 */
-  public difference<
-    S extends Source<SpatialIdValue> | SpatialIdSet | HttpSpatialIdSet,
-  >(other: S): Query<V, Join<M, ModeOf<S>>> {
+  public difference<S extends Source<SpatialIdValue>>(
+    other: S,
+  ): Query<V, Join<M, ModeOf<S>>> {
     return this.binary<S>(other, (raw) => raw.binary(1));
   }
 
@@ -618,24 +596,10 @@ declare module "../collection/mem/spatialIdMap.js" {
   }
 }
 
-declare module "../collection/mem/spatialIdSet.js" {
-  interface SpatialIdSet {
-    /** この集合を入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
-    query(): Query<undefined, ReadSync>;
-  }
-}
-
 declare module "../collection/http/spatialIdMap.js" {
   interface SpatialIdMap<V extends number | string | boolean> {
     /** このマップを入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
     query(): Query<V, ReadAsync>;
-  }
-}
-
-declare module "../collection/http/spatialIdSet.js" {
-  interface SpatialIdSet {
-    /** この集合を入力にした {@link Query} を作る。{@link Query.from} と同じ。 */
-    query(): Query<undefined, ReadAsync>;
   }
 }
 
@@ -644,15 +608,9 @@ SpatialIdMap.prototype.query = function <V extends SpatialIdValue>(
 ) {
   return Query.from(this);
 };
-SpatialIdSet.prototype.query = function (this: SpatialIdSet) {
-  return Query.from(this);
-};
 HttpSpatialIdMap.prototype.query = function <
   V extends number | string | boolean,
 >(this: HttpSpatialIdMap<V>) {
-  return Query.from(this);
-};
-HttpSpatialIdSet.prototype.query = function (this: HttpSpatialIdSet) {
   return Query.from(this);
 };
 
