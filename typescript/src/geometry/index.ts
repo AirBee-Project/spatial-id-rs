@@ -17,6 +17,8 @@
  * ```
  *
  * 範囲外の値や不正な図形は {@link GeometryError} を投げる。
+ * 図形の変換と検証には Wasm を使い、最初に使ったときに同期で読み込む。
+ * 並列版 Wasm を使う場合は、最初に使う前に {@link index!enableParallel} を `await` する。
  *
  * @disableGroups
  * @sortStrategy documents-first

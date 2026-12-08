@@ -18,31 +18,3 @@ export abstract class Shape {
    */
   public abstract coverSingleIds(z: number): SingleId[];
 }
-
-/** 空間 ID の重複を取り除くための、`f/x/y` の組を表すキー。 */
-export function voxelKey(f: number, x: number, y: number): string {
-  return `${f}/${x}/${y}`;
-}
-
-/** 重複する {@link SingleId} を取り除く。最初に現れた順を保つ。 */
-export class VoxelSet {
-  private readonly map = new Map<string, SingleId>();
-
-  /** 追加できたら `true`、すでにあれば `false`。 */
-  public add(id: SingleId): boolean {
-    const key = voxelKey(id.f, id.x, id.y);
-    if (this.map.has(key)) {
-      return false;
-    }
-    this.map.set(key, id);
-    return true;
-  }
-
-  public get size(): number {
-    return this.map.size;
-  }
-
-  public values(): SingleId[] {
-    return [...this.map.values()];
-  }
-}

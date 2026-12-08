@@ -64,6 +64,20 @@ export type GeometryErrorInfo =
       z: number;
       /** 指定された `y`。 */
       y: number;
+    }
+  | {
+      /** Polygon の頂点が 3 未満。 */
+      kind: "PolygonTooFewVertices";
+      /** 正規化後の頂点数。 */
+      count: number;
+    }
+  | {
+      /** Polygon の面積が 0（共線など）。 */
+      kind: "PolygonZeroArea";
+    }
+  | {
+      /** Polygon のリングが自己交差している。 */
+      kind: "PolygonSelfIntersecting";
     };
 
 /** 座標や図形の検証で発生するエラー。 */
@@ -97,6 +111,12 @@ export class GeometryError extends Error {
         return `Fractional X coordinate '${info.x}' is out of range for ZoomLevel '${info.z}'`;
       case "FractionalYOutOfRange":
         return `Fractional Y coordinate '${info.y}' is out of range for ZoomLevel '${info.z}'`;
+      case "PolygonTooFewVertices":
+        return `Polygon ring requires at least 3 distinct vertices, got ${info.count}`;
+      case "PolygonZeroArea":
+        return "Polygon has zero area";
+      case "PolygonSelfIntersecting":
+        return "Polygon ring is self-intersecting";
     }
   }
 }
