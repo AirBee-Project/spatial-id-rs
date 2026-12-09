@@ -26,9 +26,9 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
 }
 
 impl<V: SafeValue + 'static> Node<V> {
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         match self {
-            Node::Source(_) => Ok(()),
+            Node::Source(..) => Ok(()),
             Node::Unary(ops, input) => {
                 input.validate()?;
                 for op in ops {
@@ -345,7 +345,7 @@ impl<V: SafeValue + 'static> Node<V> {
         }
 
         match self {
-            Node::Source(s) => {
+            Node::Source(s, _) => {
                 let stream = s.read(&bounds, token)?;
                 if token.is_never() {
                     return Ok(stream);
@@ -396,7 +396,7 @@ impl<V: SafeValue + 'static> Node<V> {
             }
 
             match self {
-                Node::Source(s) => {
+                Node::Source(s, _) => {
                     let mut stream = s.read_async(&bounds, &token);
                     if !token.is_never() {
                         stream = Box::pin(stream.map(token.checker()));

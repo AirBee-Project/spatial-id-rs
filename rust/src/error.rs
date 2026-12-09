@@ -66,6 +66,10 @@ pub enum QueryError {
 
     /// [`CancellationToken`](crate::CancellationToken) によりキャンセルされた。
     Cancelled,
+
+    /// `QueryPlan` にできない Query を変換しようとしたか、読み込んだ JSON が正しくない。
+    #[cfg(feature = "unstable")]
+    InvalidPlan(String),
 }
 
 /// Geometry 関連で発生するエラー。
@@ -238,6 +242,8 @@ impl fmt::Display for QueryError {
             QueryError::SourceRead(msg) => write!(f, "source read failed: {msg}"),
             QueryError::Transform(msg) => write!(f, "query transform failed: {msg}"),
             QueryError::Cancelled => write!(f, "query execution was cancelled"),
+            #[cfg(feature = "unstable")]
+            QueryError::InvalidPlan(msg) => write!(f, "invalid query plan: {msg}"),
         }
     }
 }

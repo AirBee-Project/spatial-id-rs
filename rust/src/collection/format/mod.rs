@@ -1,4 +1,4 @@
-//! disk 形式のファイルの中身。disk は読み書きし、http は読むだけ。値の型 [`DiskValue`] だけは feature がなくても使える。
+//! disk 形式のファイルの中身。disk は読み書きし、http は読むだけ。値の型 [`DiskValue`] だけは `QueryPlan` も使うので、feature がなくても使える。
 // 書き込み側は disk だけが使うので、http だけのときは使われない
 #![cfg_attr(not(feature = "disk"), allow(dead_code))]
 

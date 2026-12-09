@@ -81,9 +81,16 @@ impl ReadMode for ReadAsync {
 }
 
 mod sealed {
-    pub trait Sealed {}
-    impl Sealed for super::ReadSync {}
-    impl Sealed for super::ReadAsync {}
+    pub trait Sealed {
+        /// 非同期でしか評価できないなら `true`。
+        const ASYNC: bool;
+    }
+    impl Sealed for super::ReadSync {
+        const ASYNC: bool = false;
+    }
+    impl Sealed for super::ReadAsync {
+        const ASYNC: bool = true;
+    }
 }
 
 /// [`Query`] の木に置く、読み方を消した入力源。
@@ -100,6 +107,18 @@ pub(crate) trait DynSource<V>: Send + Sync {
         targets: &'a [RangeId],
         token: &'a CancellationToken,
     ) -> QueryStream<'a, V>;
+
+    /// `map` などが中の Query を包んだものなら `true`。名前を付けられる入力源と区別するのに使う。
+    #[cfg(feature = "unstable")]
+    fn is_transform(&self) -> bool {
+        false
+    }
+
+    /// [`ReadAsync`] の入力源なら `true`。
+    #[cfg(feature = "unstable")]
+    fn is_async(&self) -> bool {
+        false
+    }
 }
 
 /// [`ReadSync`] の入力源を [`DynSource`] にする包み。
@@ -142,12 +161,15 @@ impl<S: Source<Mode = ReadAsync>> DynSource<S::Value> for AsyncBox<S> {
     ) -> QueryStream<'a, S::Value> {
         self.0.read_async(targets, token)
     }
+
+    #[cfg(feature = "unstable")]
+    fn is_async(&self) -> bool {
+        true
+    }
 }
 
 /// 二項演算子の定義。
-pub(crate) trait BinaryOperator<V: SafeValue + 'static>:
-    Send + Sync + OperatorSerialize
-{
+pub trait BinaryOperator<V: SafeValue + 'static>: Send + Sync + OperatorSerialize {
     /// パラメーターの事前検証
     fn validate(&self) -> Result<(), Error> {
         Ok(())
@@ -162,9 +184,7 @@ pub(crate) trait BinaryOperator<V: SafeValue + 'static>:
 }
 
 /// 単項演算子の定義。
-pub(crate) trait UnaryOperator<V: SafeValue + 'static>:
-    Send + Sync + OperatorSerialize
-{
+pub trait UnaryOperator<V: SafeValue + 'static>: Send + Sync + OperatorSerialize {
     /// パラメーターの事前検証
     fn validate(&self) -> Result<(), Error>;
 
@@ -175,7 +195,7 @@ pub(crate) trait UnaryOperator<V: SafeValue + 'static>:
     fn reverse_target(&self, output_target: RangeId, out: &mut Vec<RangeId>);
 }
 
-/// 演算子を JSON に書くための [`serde::Serialize`]。
+/// 演算子を [`QueryPlan`](crate::query::plan::QueryPlan) の JSON に書くための [`serde::Serialize`]。
 /// `Serialize` はトレイトオブジェクトにできないので、erased-serde で `dyn` の演算子にも実装する。
 /// 書き出せない演算子は、書き出そうとしたときにエラーを返す。
 #[cfg(feature = "unstable")]

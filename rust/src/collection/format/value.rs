@@ -1,11 +1,11 @@
 use crate::error::StorageError;
 use alloc::string::String;
 
-/// disk 形式の SpatialIdMap に入れられる値。値とバイト列を相互に変換する。
+/// disk 形式の SpatialIdMap と `QueryPlan` に入れられる値。値とバイト列を相互に変換する。
 ///
 /// 次の表の組み込みの型だけが実装する。
 pub trait DiskValue: Clone + sealed::Sealed {
-    /// ファイルに書き、別の型で開こうとしたときに見つけるための名前。
+    /// ファイルと `QueryPlan` の JSON に書き、別の型で開こうとしたときに見つけるための名前。
     ///
     /// ほかの言語からも読めるよう、言語に依存しない名前を返す。
     ///
@@ -108,13 +108,19 @@ impl DiskValue for String {
     }
 }
 
-// 外部から名前を参照できないので、DiskValue をこのクレートの型だけに限れる
 mod sealed {
+    // QueryPlan は値の型ごとに使える規則を選ぶので、unstable では選び方を持つトレイトで閉じる
+    #[cfg(feature = "unstable")]
+    pub use crate::query::plan::ops::sealed::Sealed;
+
+    #[cfg(not(feature = "unstable"))]
     pub trait Sealed {}
 
+    #[cfg(not(feature = "unstable"))]
     macro_rules! impl_sealed {
         ($($t:ty),*) => {$(impl Sealed for $t {})*};
     }
+    #[cfg(not(feature = "unstable"))]
     impl_sealed!(
         (),
         bool,

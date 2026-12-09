@@ -4,6 +4,8 @@ mod cancellation;
 mod execution;
 pub mod merge_policy;
 pub(crate) mod ops;
+#[cfg(feature = "unstable")]
+pub mod plan;
 mod query_iter;
 mod traits;
 
@@ -29,11 +31,14 @@ pub struct Query<V: SafeValue + 'static, M: ReadMode = ReadSync>(Node<V>, Phanto
 
 /// 子の読み方は親の `M` に含まれるので、子は読み方を区別せずに持つ。
 ///
-/// 演算子と入力源は [`Arc`] で持ち、木を複製しても中身を写さずに済むようにする。
+/// 演算子と入力源は [`Arc`] で持ち、`QueryPlan` にするときに木を複製できるようにする。
 #[derive(Clone)]
 pub(crate) enum Node<V: SafeValue + 'static> {
-    /// 演算の起点
-    Source(Arc<dyn DynSource<V>>),
+    /// 演算の起点と、`named` で付けた名前。名前は JSON に書き出すときに入力源を指すのに使う
+    Source(
+        Arc<dyn DynSource<V>>,
+        #[cfg_attr(not(feature = "unstable"), allow(dead_code))] Option<Arc<str>>,
+    ),
 
     /// 連続した単項演算子
     Unary(Vec<Arc<dyn UnaryOperator<V>>>, Box<Node<V>>),
@@ -84,12 +89,12 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
 
 impl<S: SyncSource + 'static> From<S> for Query<S::Value, ReadSync> {
     fn from(source: S) -> Self {
-        Query::new(Node::Source(Arc::new(SyncBox(source))))
+        Query::new(Node::Source(Arc::new(SyncBox(source)), None))
     }
 }
 
 impl<S: Source<Mode = ReadAsync> + 'static> From<S> for Query<S::Value, ReadAsync> {
     fn from(source: S) -> Self {
-        Query::new(Node::Source(Arc::new(AsyncBox(source))))
+        Query::new(Node::Source(Arc::new(AsyncBox(source)), None))
     }
 }

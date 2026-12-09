@@ -15,7 +15,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
         U: SafeValue + 'static,
         F: Fn(FlexId, V) -> Option<U> + Send + Sync + 'static,
     {
-        Query::new(Node::Source(Arc::new(FilterMap::new(self.0, f))))
+        Query::new(Node::Source(Arc::new(FilterMap::new(self.0, f)), None))
     }
 
     /// 各要素の [`FlexId`] と値を `f` に渡し、`Ok(Some(_))` なら値を写し、`Ok(None)` なら取り除く。
@@ -28,7 +28,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
         F: Fn(FlexId, V) -> Result<Option<U>, E> + Send + Sync + 'static,
     {
         let source = TryFilterMap::new(self.0, move |id, value| f(id, value).map_err(Into::into));
-        Query::new(Node::Source(Arc::new(source)))
+        Query::new(Node::Source(Arc::new(source), None))
     }
 
     /// 各要素の [`FlexId`] と値を `f` で写す。[`FlexId`] の扱いは [`filter_map`](Self::filter_map) と同じ。

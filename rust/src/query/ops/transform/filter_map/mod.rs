@@ -54,6 +54,11 @@ where
         let mapped = input.map_ok(|input| stream::iter(input.filter_map_ordered(&self.f)));
         Box::pin(stream::once(mapped).try_flatten())
     }
+
+    #[cfg(feature = "unstable")]
+    fn is_transform(&self) -> bool {
+        true
+    }
 }
 
 /// `inner` の各 `(FlexId, V)` を `f` で写し、`Ok(None)` を返した要素を取り除き、[`Err`] で打ち切る。
@@ -98,5 +103,10 @@ where
         let input = self.inner.stream_validated_async(targets, token);
         let mapped = input.map_ok(|input| stream::iter(input.try_filter_map_ordered(&self.f)));
         Box::pin(stream::once(mapped).try_flatten())
+    }
+
+    #[cfg(feature = "unstable")]
+    fn is_transform(&self) -> bool {
+        true
     }
 }
