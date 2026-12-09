@@ -320,28 +320,6 @@ impl Query {
         }
     }
 
-    fn binary_nodes<M1: ReadMode, M2: ReadMode>(
-        kind: u8,
-        lhs: Node<M1>,
-        rhs: Node<M2>,
-    ) -> Result<Node<M1::Join<M2>>, JsError> {
-        macro_rules! apply {
-            ($lhs:expr, $rhs:expr) => {
-                match kind {
-                    0 => $lhs.intersection($rhs),
-                    1 => $lhs.difference($rhs),
-                    _ => return Err(JsError::new("unknown binary operator")),
-                }
-            };
-        }
-        Ok(match (lhs, rhs) {
-            (Node::Js(l), Node::Js(r)) => Node::Js(apply!(l, r)),
-            (Node::Int(l), Node::Int(r)) => Node::Int(apply!(l, r)),
-            (Node::Js(l), Node::Int(r)) => Node::Js(apply!(l, r.map_values(|_| Value::Empty))),
-            (Node::Int(l), Node::Js(r)) => Node::Int(apply!(l, r.map_values(|_| 0i64))),
-        })
-    }
-
     fn targets(targets: Option<Vec<f64>>) -> Result<Vec<RangeId>, JsError> {
         match targets {
             Some(ids) => decode_all(&ids),
@@ -547,15 +525,6 @@ impl Query {
         let rhs = self.pop()?;
         let lhs = self.pop()?;
         let entry = join_modes!(lhs, rhs, (l, r) => self.merge_nodes(policy, l, r));
-        self.stack.push(entry);
-        Ok(())
-    }
-
-    /// `kind` は 0 が intersection、1 が difference。左側の値を残すので、右側の値は左側の型の値に置き換えてから重ねる。
-    pub fn binary(&mut self, kind: u8) -> Result<(), JsError> {
-        let rhs = self.pop()?;
-        let lhs = self.pop()?;
-        let entry = join_modes!(lhs, rhs, (l, r) => Self::binary_nodes(kind, l, r)?);
         self.stack.push(entry);
         Ok(())
     }

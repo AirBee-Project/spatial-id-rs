@@ -194,19 +194,6 @@ describe("Query の二項演算", () => {
   it("merge にはコレクションをそのまま渡せる", () => {
     expect(row(Query.from(a).merge(b, "keepExisting").get()).get(101)).toBe(3);
   });
-
-  it("intersection と difference は値の型が異なる相手を受け付ける", () => {
-    const labels = new SpatialIdMap<string>([
-      [at(101), "a"],
-      [at(102), "b"],
-    ]);
-    expect(row(Query.from(a).intersection(labels).get())).toEqual(
-      new Map([[101, 3]]),
-    );
-    expect(row(Query.from(a).difference(labels).get())).toEqual(
-      new Map([[100, 7]]),
-    );
-  });
 });
 
 describe("Query の評価", () => {

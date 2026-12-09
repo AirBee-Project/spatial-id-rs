@@ -6,8 +6,6 @@ use crate::{Error, FlexId, Side};
 use alloc::vec::Vec;
 use core::iter::Fuse;
 
-pub(crate) mod difference;
-pub(crate) mod intersection;
 pub(crate) mod merge;
 
 /// 二項演算で [`QueryIter`] の先頭要素の参照と、分割した断片の差し戻しを行うカーソル。
@@ -184,11 +182,7 @@ pub(crate) fn run_binary<'a, V: SafeValue + 'static>(
 #[cfg(test)]
 mod test {
     use crate::query::merge_policy::Sum;
-    use crate::query::query_iter::{QueryIter, QueryStream};
-    use crate::query::{ReadSync, SyncSource};
-    use crate::{CancellationToken, Error, FlexId, RangeId, Source, SpatialIdMap};
-    use alloc::boxed::Box;
-
+    use crate::{FlexId, Source, SpatialIdMap};
     use alloc::vec::Vec;
     use proptest::prelude::*;
 
@@ -203,7 +197,7 @@ mod test {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
         #[test]
-        fn binary_ops_stream_matches_tree_operations_on_mixed_zoom_ids(
+        fn merge_stream_matches_tree_operations_on_mixed_zoom_ids(
             (a_entries, b_entries) in prop_oneof![
                 (arb_mixed_zoom_entries(3), arb_mixed_zoom_entries(3)),
                 (arb_mixed_zoom_entries(11), arb_mixed_zoom_entries(11)),
@@ -211,24 +205,6 @@ mod test {
         ) {
             let a: SpatialIdMap<i32> = a_entries.into_iter().collect();
             let b: SpatialIdMap<i32> = b_entries.into_iter().collect();
-
-            let inter = a
-                .clone()
-                .query()
-                .intersection(b.clone().query())
-                .get(..)
-                .collect::<Result<crate::SpatialIdMap<_>, _>>()
-                .unwrap();
-            prop_assert_eq!(inter, a.intersection(&b));
-
-            let diff = a
-                .clone()
-                .query()
-                .difference(b.clone().query())
-                .get(..)
-                .collect::<Result<crate::SpatialIdMap<_>, _>>()
-                .unwrap();
-            prop_assert_eq!(diff, a.difference(&b));
 
             let merged = a
                 .clone()
@@ -243,55 +219,5 @@ mod test {
             }
             prop_assert_eq!(merged, expected_merge);
         }
-    }
-
-    struct PanicSource;
-
-    impl Source for PanicSource {
-        type Value = i32;
-        type Mode = ReadSync;
-
-        fn read_async<'a>(
-            &'a self,
-            targets: &'a [RangeId],
-            token: &'a CancellationToken,
-        ) -> QueryStream<'a, i32> {
-            Box::pin(futures_util::stream::iter(
-                self.read(targets, token).unwrap(),
-            ))
-        }
-    }
-
-    impl SyncSource for PanicSource {
-        fn read<'a>(
-            &'a self,
-            _targets: &[RangeId],
-            _token: &CancellationToken,
-        ) -> Result<QueryIter<'a, i32>, Error> {
-            Ok(QueryIter::new(core::iter::from_fn(|| {
-                panic!("短絡評価されるべき右辺がポーリングされた")
-            })))
-        }
-    }
-
-    #[test]
-    fn empty_lhs_short_circuits_rhs_in_intersection_and_difference() {
-        let empty = SpatialIdMap::<i32>::new();
-        let inter = empty
-            .clone()
-            .query()
-            .intersection(PanicSource.query())
-            .get(..)
-            .collect::<Result<crate::SpatialIdMap<_>, _>>()
-            .unwrap();
-        assert!(inter.is_empty());
-
-        let diff = empty
-            .query()
-            .difference(PanicSource.query())
-            .get(..)
-            .collect::<Result<crate::SpatialIdMap<_>, _>>()
-            .unwrap();
-        assert!(diff.is_empty());
     }
 }

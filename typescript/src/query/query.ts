@@ -467,20 +467,6 @@ export class Query<
     return this.binary<S>(other, (raw) => raw.merge(POLICY[policy]));
   }
 
-  /** `other` と重なる部分だけを、このクエリの値で残す。`other` の値の型は問わない。読み方は {@link Query.merge} と同じく決まる。 */
-  public intersection<S extends Source<SpatialIdValue>>(
-    other: S,
-  ): Query<V, Join<M, ModeOf<S>>> {
-    return this.binary<S>(other, (raw) => raw.binary(0));
-  }
-
-  /** `other` と重なる部分を取り除く。`other` の値の型は問わない。読み方は {@link Query.merge} と同じく決まる。 */
-  public difference<S extends Source<SpatialIdValue>>(
-    other: S,
-  ): Query<V, Join<M, ModeOf<S>>> {
-    return this.binary<S>(other, (raw) => raw.binary(1));
-  }
-
   /** Wasm の Query を作って演算を積む。積む途中で失敗したら、作った Query を解放してから投げる。 */
   private build(): RawQuery {
     const raw = new (wasm().Query)();
