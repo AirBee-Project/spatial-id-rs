@@ -15,6 +15,15 @@ impl<F> Filter<F> {
     }
 }
 
+/// 関数は JSON に書けないので、書き出そうとしたらエラーにする。
+impl<F> serde::Serialize for Filter<F> {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom(
+            "関数を受け取る演算は書き出せない",
+        ))
+    }
+}
+
 impl<V, F> UnaryOperator<V> for Filter<F>
 where
     V: SafeValue + 'static,

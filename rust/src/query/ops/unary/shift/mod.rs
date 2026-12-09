@@ -15,7 +15,10 @@ pub(crate) mod query;
 mod test;
 
 /// 入力の各 FlexId を、ズームレベル `z` のインデックス値で F・X・Y 方向へそれぞれ `f`・`x`・`y` 個分だけ平行移動する単項演算。
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(tag = "op", rename = "shift", deny_unknown_fields)]
 pub struct Shift {
+    #[serde(with = "crate::query::ops::json::zoom")]
     z: ZoomLevel,
     f: i32,
     x: i32,
