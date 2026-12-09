@@ -1,5 +1,7 @@
 use crate::query::Query;
 use crate::query::cancellation::CancellationToken;
+#[cfg(feature = "unstable")]
+use crate::query::plan::Location;
 use crate::query::query_iter::{QueryIter, QueryStream};
 use crate::{Error, RangeId};
 use alloc::vec::Vec;
@@ -41,6 +43,13 @@ pub trait Source: Send + Sync {
         targets: &'a [RangeId],
         token: &'a CancellationToken,
     ) -> QueryStream<'a, Self::Value>;
+
+    /// `QueryPlan` の JSON に既定の場所として書く、この入力源のファイルや URL。
+    /// 場所を持たない入力源は [`None`] を返す。
+    #[cfg(feature = "unstable")]
+    fn location(&self) -> Option<Location> {
+        None
+    }
 
     fn query(self) -> Query<Self::Value, Self::Mode>
     where
@@ -114,6 +123,12 @@ pub(crate) trait DynSource<V>: Send + Sync {
         false
     }
 
+    /// [`Source::location`] と同じ。
+    #[cfg(feature = "unstable")]
+    fn location(&self) -> Option<Location> {
+        None
+    }
+
     /// [`ReadAsync`] の入力源なら `true`。
     #[cfg(feature = "unstable")]
     fn is_async(&self) -> bool {
@@ -143,6 +158,11 @@ impl<S: SyncSource> DynSource<S::Value> for SyncBox<S> {
     ) -> QueryStream<'a, S::Value> {
         self.0.read_async(targets, token)
     }
+
+    #[cfg(feature = "unstable")]
+    fn location(&self) -> Option<Location> {
+        self.0.location()
+    }
 }
 
 impl<S: Source<Mode = ReadAsync>> DynSource<S::Value> for AsyncBox<S> {
@@ -160,6 +180,11 @@ impl<S: Source<Mode = ReadAsync>> DynSource<S::Value> for AsyncBox<S> {
         token: &'a CancellationToken,
     ) -> QueryStream<'a, S::Value> {
         self.0.read_async(targets, token)
+    }
+
+    #[cfg(feature = "unstable")]
+    fn location(&self) -> Option<Location> {
+        self.0.location()
     }
 
     #[cfg(feature = "unstable")]

@@ -26,6 +26,13 @@ impl<V: DiskValue + SafeValue + 'static> Source for FlexTreeCore<V> {
             }),
         )
     }
+
+    /// UTF-8 にできないパスは JSON に書けないので、場所を持たない入力源として扱う。
+    fn location(&self) -> Option<crate::query::plan::Location> {
+        self.path
+            .to_str()
+            .map(|path| crate::query::plan::Location::File(path.into()))
+    }
 }
 
 impl<V: DiskValue + SafeValue + 'static> SyncSource for FlexTreeCore<V> {

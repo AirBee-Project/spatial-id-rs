@@ -348,6 +348,10 @@ impl<V: DiskValue + SafeValue + 'static> Source for RemoteTree<V> {
             self.read_pages(ids)
         }))
     }
+
+    fn location(&self) -> Option<crate::query::plan::Location> {
+        Some(crate::query::plan::Location::Url(self.url.to_string()))
+    }
 }
 
 #[cfg(test)]

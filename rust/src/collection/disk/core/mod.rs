@@ -38,6 +38,8 @@ pub(crate) struct FlexTreeCore<V> {
     applied: Mutex<Option<[Option<PageId>; 2]>>,
     /// [`DiskValue::type_name`]。
     value_type: String,
+    /// 開いたときに渡されたパス。`QueryPlan` の JSON に入力源の既定の場所として書く。
+    path: std::path::PathBuf,
     value: PhantomData<fn() -> V>,
 }
 
@@ -46,7 +48,8 @@ impl<V: DiskValue> FlexTreeCore<V> {
     const BUFFER_CAPACITY: usize = 1 << 16;
 
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
-        let mut file = PagedFile::open(path).await?;
+        let path = path.as_ref().to_path_buf();
+        let mut file = PagedFile::open(&path).await?;
         let meta_page_count = MetaPage::PAGE_IDS.len() as u64;
         let meta_pages = file
             .read_many(&MetaPage::PAGE_IDS[..file.len().min(meta_page_count) as usize])
@@ -77,6 +80,7 @@ impl<V: DiskValue> FlexTreeCore<V> {
             roots,
             committed_roots: roots,
             value_type,
+            path,
             buffer: mem::core::FlexTreeCore::default(),
             applied: Mutex::default(),
             value: PhantomData,

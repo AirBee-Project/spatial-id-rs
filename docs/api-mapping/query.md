@@ -78,17 +78,19 @@
 
 ## 6. JSON への保存
 
-`unstable` feature で使える。値の型は `()`、`bool`、整数、`String` だけで、関数を受け取る演算（`filter`、`map` など）を含む `Query` は保存できない。入力源は名前と値の型名で書き、読み込んだあとに `source` で渡す。
+`unstable` feature で使える。値の型は `()`、`bool`、整数、`String` だけで、関数を受け取る演算（`filter`、`map` など）を含む `Query` は保存できない。入力源は名前と値の型名で書き、ファイルや URL から開いた入力源はその場所も既定の場所として書く。
 
 | 働き | Rust | TypeScript |
 |---|---|---|
 | 入力源に JSON で使う名前を付ける | `named(name)` | — |
 | `Query` を保存できる形にする（失敗しうる） | `QueryPlan::try_from(&query)` | — |
 | JSON に書き出す | `serde_json::to_string(&plan)`（`QueryPlan` は `Serialize`） | — |
-| JSON を読み込む | `serde_json::from_str::<QueryPlan<V>>(json)`（`QueryPlan` は `Deserialize`） | — |
-| 入力源の名前の一覧 | `plan.sources()` | — |
-| 入力源にコレクションを渡す | `plan.source(name, source)` | — |
-| `Query` にする（`ReadAsync` の入力源を含むときは `ReadAsync`） | `plan.build()` | — |
+| JSON を読み込む（入力源はまだ開かない） | `serde_json::from_str::<QueryPlan<V>>(json)`（`QueryPlan` は `Deserialize`） | — |
+| 入力源の名前と既定の場所の一覧 | `plan.sources()` | — |
+| 入力源をコレクションに差し替える | `plan.source(name, source)` | — |
+| 差し替えなかった入力源を既定の場所から開き、`Query` にする（URL の入力源を含むときは `ReadAsync`） | `plan.build().await` | — |
+
+既定の場所のファイルを開くには `disk` feature が、URL を開くには `http` feature が要る。
 
 ## 7. 引数に渡す型・値
 

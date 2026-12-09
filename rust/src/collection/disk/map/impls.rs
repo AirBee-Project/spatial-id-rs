@@ -33,6 +33,10 @@ impl<V: DiskValue + SafeValue + 'static> Source for SpatialIdMap<V> {
     ) -> QueryStream<'a, V> {
         self.inner.read_async(targets, token)
     }
+
+    fn location(&self) -> Option<crate::query::plan::Location> {
+        self.inner.location()
+    }
 }
 
 impl<V: DiskValue + SafeValue + 'static> SyncSource for SpatialIdMap<V> {

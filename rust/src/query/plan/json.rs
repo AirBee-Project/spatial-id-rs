@@ -1,5 +1,5 @@
 use super::ops::untag;
-use super::{Unopened, invalid};
+use super::{Location, Unopened, invalid};
 use crate::Error;
 use crate::collection::DiskValue;
 use crate::query::{BinaryOperator, Node, UnaryOperator};
@@ -50,6 +50,8 @@ struct JsonSource {
     name: String,
     #[serde(rename = "type")]
     value_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default: Option<Location>,
 }
 
 impl<V: DiskValue> Serialize for PlanRef<'_, V> {
@@ -61,9 +63,10 @@ impl<V: DiskValue> Serialize for PlanRef<'_, V> {
             node => (node, Vec::new()),
         };
         let input = match input {
-            Node::Source(_, Some(name)) => InputOut::Source(JsonSource {
+            Node::Source(source, Some(name)) => InputOut::Source(JsonSource {
                 name: name.to_string(),
                 value_type: V::type_name(),
+                default: source.location(),
             }),
             Node::Source(source, None) if source.is_transform() => {
                 return Err(S::Error::custom("関数を受け取る演算を含む"));
@@ -99,13 +102,15 @@ impl JsonPlan {
         let input = if self.input.get("kind").and_then(Value::as_str) == Some("source") {
             let source: JsonSource = serde_json::from_value(untag(Value::Object(self.input)))
                 .map_err(|e| invalid(e.to_string()))?;
-            let JsonSource { name, value_type } = &source;
+            let JsonSource {
+                name, value_type, ..
+            } = &source;
             if value_type != type_name {
                 return Err(invalid(alloc::format!(
                     "入力源 `{name}` の値の型が JSON では `{value_type}` だが、読み込む型は `{type_name}`"
                 )));
             }
-            Node::Source(Arc::new(Unopened), Some(source.name.into()))
+            Node::Source(Arc::new(Unopened(source.default)), Some(source.name.into()))
         } else {
             let mut side = |key: &str| -> Result<Node<V>, Error> {
                 let plan = self

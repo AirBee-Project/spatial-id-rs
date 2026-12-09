@@ -16,11 +16,49 @@ use serde::{Deserialize, Serialize};
 
 pub struct QueryPlan<V: DiskValue> {
     root: Node<V>,
-    unopened: Vec<Arc<str>>,
+    unopened: Vec<(Arc<str>, Option<Location>)>,
     unknown: Option<String>,
 }
 
-struct Unopened;
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Location {
+    /// ファイルのパス。相対パスは、開くときの作業フォルダから辿る。`disk` feature で開ける。
+    File(String),
+    /// HTTP の URL。`http` feature で開ける。
+    Url(String),
+}
+
+impl Location {
+    #[cfg_attr(
+        not(any(feature = "disk", feature = "http")),
+        allow(clippy::unused_async)
+    )]
+    async fn open<V: DiskValue>(&self) -> Result<Arc<dyn DynSource<V>>, Error> {
+        match self {
+            #[cfg(feature = "disk")]
+            Self::File(path) => {
+                // disk の open は無いファイルを作るので、JSON の書き間違いで空のファイルができないよう先に確かめる
+                if !std::path::Path::new(path).exists() {
+                    return Err(invalid(alloc::format!("ファイル `{path}` がない")));
+                }
+                let map = crate::collection::disk::SpatialIdMap::<V>::open(path).await?;
+                Ok(Arc::new(crate::query::SyncBox(map)))
+            }
+            #[cfg(feature = "http")]
+            Self::Url(url) => {
+                let map = crate::collection::http::SpatialIdMap::<V>::open(url.as_str()).await?;
+                Ok(Arc::new(crate::query::AsyncBox(map)))
+            }
+            #[allow(unreachable_patterns)]
+            other => Err(invalid(alloc::format!(
+                "{other:?} を開く feature が有効になっていない"
+            ))),
+        }
+    }
+}
+
+struct Unopened(Option<Location>);
 
 impl<V> DynSource<V> for Unopened {
     fn read<'a>(
@@ -38,6 +76,10 @@ impl<V> DynSource<V> for Unopened {
     ) -> QueryStream<'a, V> {
         unreachable!("開いていない入力源を読んだ")
     }
+
+    fn location(&self) -> Option<Location> {
+        self.0.clone()
+    }
 }
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -50,6 +92,7 @@ impl<V: DiskValue, M: ReadMode> TryFrom<&Query<V, M>> for QueryPlan<V> {
     fn try_from(query: &Query<V, M>) -> Result<Self, Error> {
         query.0.validate()?;
         serde_json::to_value(json::PlanRef(&query.0)).map_err(|e| invalid(e.to_string()))?;
+        query.0.check_locations()?;
         Ok(Self {
             root: query.0.clone(),
             unopened: Vec::new(),
@@ -85,7 +128,12 @@ impl<V: DiskValue> QueryPlan<V> {
         }
         let root = document.query.into_node::<V>(&V::type_name())?;
         root.validate()?;
-        let unopened = root.sources().into_iter().map(Arc::from).collect();
+        root.check_locations()?;
+        let unopened = root
+            .sources()
+            .into_iter()
+            .map(|(name, location)| (name.into(), location))
+            .collect();
         Ok(Self {
             root,
             unopened,
@@ -93,7 +141,7 @@ impl<V: DiskValue> QueryPlan<V> {
         })
     }
 
-    pub fn sources(&self) -> Vec<&str> {
+    pub fn sources(&self) -> Vec<(&str, Option<Location>)> {
         self.root.sources()
     }
 
@@ -106,19 +154,32 @@ impl<V: DiskValue> QueryPlan<V> {
             unreachable!("入力源から作った Query が入力源の節になっていない")
         };
         if self.root.bind(name, &source) {
-            self.unopened.retain(|n| &**n != name);
+            self.unopened.retain(|(n, _)| &**n != name);
         } else {
             self.unknown.get_or_insert_with(|| name.into());
         }
         self
     }
 
-    pub fn build<M: ReadMode>(self) -> Result<Query<V, M>, Error> {
+    pub async fn build<M: ReadMode>(mut self) -> Result<Query<V, M>, Error> {
         if let Some(name) = &self.unknown {
             return Err(invalid(alloc::format!("入力源 `{name}` がない")));
         }
-        if let Some(name) = self.unopened.first() {
-            return Err(invalid(alloc::format!("入力源 `{name}` を source で渡す")));
+        // ファイルを開いてから足りない入力源に気づくと開いた分が無駄になるので、先に確かめる
+        if let Some((name, _)) = self
+            .unopened
+            .iter()
+            .find(|(_, location)| location.is_none())
+        {
+            return Err(invalid(alloc::format!(
+                "入力源 `{name}` に既定の場所がないので、source で渡す"
+            )));
+        }
+        for (name, location) in core::mem::take(&mut self.unopened) {
+            if let Some(location) = location {
+                let source = location.open::<V>().await?;
+                self.root.bind(&name, &source);
+            }
         }
         let mut is_async = false;
         self.root
@@ -145,14 +206,33 @@ impl<V: DiskValue> Node<V> {
         }
     }
 
-    fn sources(&self) -> Vec<&str> {
-        let mut sources: Vec<&str> = Vec::new();
-        self.for_each_source(&mut |name, _| {
-            if !sources.contains(&&**name) {
-                sources.push(name);
+    fn sources(&self) -> Vec<(&str, Option<Location>)> {
+        let mut sources: Vec<(&str, Option<Location>)> = Vec::new();
+        self.for_each_source(&mut |name, source| {
+            if sources.iter().all(|(n, _)| *n != &**name) {
+                sources.push((name, source.location()));
             }
         });
         sources
+    }
+
+    fn check_locations(&self) -> Result<(), Error> {
+        let sources = self.sources();
+        let mut conflict = None;
+        self.for_each_source(&mut |name, source| {
+            if sources
+                .iter()
+                .any(|(n, location)| *n == &**name && *location != source.location())
+            {
+                conflict = Some(name.clone());
+            }
+        });
+        match conflict {
+            Some(name) => Err(invalid(alloc::format!(
+                "入力源 `{name}` に別々の既定の場所がある"
+            ))),
+            None => Ok(()),
+        }
     }
 
     fn bind(&mut self, name: &str, source: &Arc<dyn DynSource<V>>) -> bool {
