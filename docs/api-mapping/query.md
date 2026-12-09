@@ -57,7 +57,6 @@
 | 働き | Rust | TypeScript |
 |---|---|---|
 | 重ね合わせ、重なる部分の値を `policy` で1つにする | `merge(other, policy)` | `merge(other, policy)` |
-| 片側にしかない部分も `default` とみなして `policy` で解決する | `merge_with_default(other, default, policy)`（`unstable`） | — |
 | `other` と重なる部分だけを残す | `intersection(other)` | `intersection(other)` |
 | `other` と重なる部分を取り除く | `difference(other)` | `difference(other)` |
 
