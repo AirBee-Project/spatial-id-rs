@@ -454,13 +454,6 @@ export class Query<
     return this.chain((raw) => raw.transform(TRANSFORM.map, false, f));
   }
 
-  /** 各値を `f` で写し、`undefined` を返した要素を取り除く。 */
-  public filterMapValues<U extends SpatialIdValue>(
-    f: (value: V) => U | undefined,
-  ): Query<U, M> {
-    return this.chain((raw) => raw.transform(TRANSFORM.filterMap, false, f));
-  }
-
   /**
    * `other` と重ね合わせ、重なる部分の値を `policy` で1つにする。片側にしかない部分はそのまま残す。
    *

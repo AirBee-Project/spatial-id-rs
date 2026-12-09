@@ -142,18 +142,6 @@ describe("Query の値の変換", () => {
     expect([...row(out).values()]).toEqual(["v1"]);
   });
 
-  it("filterMapValues は undefined を返した要素を取り除く", () => {
-    const out = Query.from(
-      mapOf([
-        [0, 1],
-        [1, 15],
-      ]),
-    )
-      .filterMapValues((v) => (v > 10 ? String(v) : undefined))
-      .get();
-    expect(row(out)).toEqual(new Map([[1, "15"]]));
-  });
-
   it("filter と map は FlexId を受け取る", () => {
     const map = mapOf([
       [0, 1],
@@ -332,7 +320,7 @@ describe("Query の評価", () => {
     expect(() =>
       Query.from(many)
         // @ts-expect-error bigint は返せない
-        .filterMapValues((v) => {
+        .filterMap((_, v) => {
           visited.push(v);
           if (v === 1) return undefined;
           return 1n;
