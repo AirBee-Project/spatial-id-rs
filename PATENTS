@@ -2,7 +2,7 @@
 
 ## 日本語
 
-本ソフトウェア（spatial-id-rs / crate `spatial-id`）には、国立大学法人筑波大学が
+本ソフトウェア（spatial-id / crate `spatial-id`）には、国立大学法人筑波大学が
 特許出願している技術が含まれています。
 
 - 出願番号: 特願2026-069551
@@ -25,7 +25,7 @@ v0.1.1 以前の版は MIT License で配布されています。版を問わず
 
 ## English
 
-This software (spatial-id-rs / crate `spatial-id`) contains technology that is the
+This software (spatial-id / crate `spatial-id`) contains technology that is the
 subject of a patent application filed by the University of Tsukuba.
 
 - Application number: Japanese Patent Application No. 2026-069551
