@@ -1,6 +1,4 @@
-mod sealed {
-    pub trait Sealed {}
-}
+use super::sealed;
 
 /// [`Sum`](super::Sum) と [`Average`](super::Average) が値を足すときに使うTrait。
 ///
