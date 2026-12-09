@@ -1,12 +1,13 @@
-use crate::StorageError;
+use crate::error::StorageError;
 use alloc::string::String;
 
-/// [`SpatialIdMap`](crate::collection::disk::SpatialIdMap) に格納できる値。値とバイト列を相互に変換する。
-pub trait DiskValue: Clone {
-    /// ファイルに記録し、別の型で開こうとしたときに見つけるための名前。型ごとに一意にし、後から変えないこと。
-    /// 255 バイトを超える名前のファイルは作れない。
+/// disk 形式の SpatialIdMap に入れられる値。値とバイト列を相互に変換する。
+///
+/// 次の表の組み込みの型だけが実装する。
+pub trait DiskValue: Clone + sealed::Sealed {
+    /// ファイルに書き、別の型で開こうとしたときに見つけるための名前。
     ///
-    /// ほかの言語からも読めるよう、組み込みの型は言語に依存しない名前を返す。
+    /// ほかの言語からも読めるよう、言語に依存しない名前を返す。
     ///
     /// | 名前 | バイト列 | Rust の型 | TypeScript の型 |
     /// |---|---|---|---|
@@ -15,13 +16,10 @@ pub trait DiskValue: Clone {
     /// | `uint8`〜`uint64` | ビッグエンディアン | `u8`〜`u64` | `number` |
     /// | `int8`〜`int64` | ビッグエンディアン（2 の補数） | `i8`〜`i64` | `number` |
     /// | `string` | UTF-8 | `String` | `string` |
-    ///
-    /// 独自の型は、組み込みの名前とぶつからないよう `myapp.Risk` のように `.` で区切った名前空間を付ける。
     fn type_name() -> String;
 
     /// 自身のバイト列を返す。
-    /// バイト列は [`SpatialIdMap::MAX_VALUE_LEN`](crate::collection::disk::SpatialIdMap::MAX_VALUE_LEN) バイト以下にすること。
-    /// 超える値は書き込むときに [`StorageError::ValueTooLarge`] になる。
+    /// disk の `SpatialIdMap::MAX_VALUE_LEN` バイトを超える値は、書き込むときに [`StorageError::ValueTooLarge`] になる。
     fn encode(&self) -> impl AsRef<[u8]>;
 
     /// [`encode`](Self::encode) の逆。値として不正なバイト列なら [`StorageError::Corrupt`] を返す。
@@ -108,4 +106,26 @@ impl DiskValue for String {
     fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
         String::from_utf8(bytes.to_vec()).map_err(|_| StorageError::Corrupt)
     }
+}
+
+// 外部から名前を参照できないので、DiskValue をこのクレートの型だけに限れる
+mod sealed {
+    pub trait Sealed {}
+
+    macro_rules! impl_sealed {
+        ($($t:ty),*) => {$(impl Sealed for $t {})*};
+    }
+    impl_sealed!(
+        (),
+        bool,
+        u8,
+        u16,
+        u32,
+        u64,
+        i8,
+        i16,
+        i32,
+        i64,
+        alloc::string::String
+    );
 }
