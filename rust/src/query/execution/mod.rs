@@ -5,6 +5,7 @@ use crate::query::cancellation::CancellationToken;
 use crate::query::{Node, ReadMode, SafeValue};
 use crate::{Error, QueryError, RangeId};
 use alloc::boxed::Box;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use futures_util::{StreamExt, future};
 
@@ -473,7 +474,7 @@ impl<V: SafeValue + 'static> Node<V> {
     }
 
     /// 単項演算の並び `ops` が出力領域 `bounds` を得るのに要る入力領域。
-    fn input_bounds(ops: &[Box<dyn UnaryOperator<V>>], bounds: Vec<RangeId>) -> Vec<RangeId> {
+    fn input_bounds(ops: &[Arc<dyn UnaryOperator<V>>], bounds: Vec<RangeId>) -> Vec<RangeId> {
         ops.iter().rev().fold(bounds, |req, op| {
             let mut next = Vec::with_capacity(req.len());
             for r in req {
