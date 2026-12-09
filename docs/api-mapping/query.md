@@ -48,9 +48,7 @@
 | ID と値から値を写す | `map(f)` | `map(f)` |
 | 値を写す | `map_values(f)` | `mapValues(f)` |
 | ID と値から値を写し、`None` / `undefined` の要素を取り除く | `filter_map(f)` | `filterMap(f)` |
-| 値を写し、`None` / `undefined` の要素を取り除く | `filter_map_values(f)` | `filterMapValues(f)` |
 | 失敗しうる写像で ID と値から値を写す | `try_filter_map(f)` | — |
-| 失敗しうる写像で値を写す | `try_filter_map_values(f)` | — |
 
 ---
 

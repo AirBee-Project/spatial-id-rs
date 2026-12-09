@@ -47,7 +47,7 @@ macro_rules! integer_primitive {
 
             fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> Node<ReadAsync> {
                 let failure = failure.clone();
-                Node::Int(query.try_filter_map_values(move |v: $t| {
+                Node::Int(query.try_filter_map(move |_, v: $t| {
                     i64::try_from(v).map(Some).map_err(|_| {
                         failure.fail(RangeError::new("a query value exceeds the safe integer range").into())
                     })
