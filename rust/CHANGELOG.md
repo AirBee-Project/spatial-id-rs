@@ -7,7 +7,7 @@
 
 ## [Unreleased]
 
-## [0.1.1](https://github.com/AirBee-Project/spatial-id-rs/compare/v0.1.0...v0.1.1) - 2026-11-06
+## [0.1.1](https://github.com/AirBee-Project/spatial-id/compare/v0.1.0...v0.1.1) - 2026-11-06
 
 ### Added
 
