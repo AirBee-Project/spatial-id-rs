@@ -209,7 +209,7 @@ for (id, v) in coarse.flat_single_ids(None) {
 
 # 二項演算
 
-2つの Query を組み合わせる演算として、`merge`・`intersection`・`difference` がある。
+2つの Query を組み合わせる演算として `merge` がある。
 `merge` は2つを重ね合わせ、重なった部分の値を `MergePolicy` で1つにする。
 
 ```rust
@@ -241,11 +241,7 @@ println!("{values:?}");
 
 `merge` の引数にはコレクションをそのまま渡しても、別の Query を渡してもよい。
 
-| `merge` | `intersection` | `difference` |
-| :---: | :---: | :---: |
-| ![merge][query_merge] | ![intersection][query_intersection] | ![difference][query_difference] |
-
-図は、青の A と橙の B（各図の左）を合成した結果（右）である。
+![青の A と橙の B（左）を merge で合成した結果（右）][query_merge]
 
 ## `MergePolicy`
 

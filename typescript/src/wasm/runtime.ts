@@ -121,7 +121,6 @@ export interface RawQuery {
     f: (a: never, b: never) => unknown,
   ): void;
   merge(policy: number): void;
-  binary(kind: number): void;
   validate(): void;
   get(
     targets: Float64Array | undefined,
