@@ -87,8 +87,7 @@
 |---|---|---|
 | 後から来た値で上書きする | `Overwrite` | `"overwrite"` |
 | 先にあった値を残す | `KeepExisting` | `"keepExisting"` |
-| 合計する | `Sum` | `"sum"` |
-| 飽和加算する | `SaturatingAdd` | — |
+| 合計し、整数型では型の最大値で止める | `Sum` | `"sum"` |
 | 最大値を取る | `Max` | `"max"` |
 | 最小値を取る | `Min` | `"min"` |
 | 平均を取る | `Average` | `"average"` |
