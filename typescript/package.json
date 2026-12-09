@@ -5,7 +5,7 @@
   "license": "BSD-3-Clause-Clear",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AirBee-Project/spatial-id-rs.git",
+    "url": "git+https://github.com/AirBee-Project/spatial-id.git",
     "directory": "typescript"
   },
   "publishConfig": {

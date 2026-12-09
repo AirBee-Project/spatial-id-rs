@@ -1,4 +1,4 @@
-//! JS とやりとりする数値列と、spatial-id-rs の型を相互に変換する。
+//! JS とやりとりする数値列と、spatial-id の型を相互に変換する。
 //!
 //! - 受け取る ID と、RangeId で返す ID: `[z, f0, f1, x0, x1, y0, y1, i, t0, t1]`
 //! - FlexId で返す ID: `[fz, f, xz, x, yz, y, tz, t]`

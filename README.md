@@ -47,7 +47,7 @@ Rust 版では時間を扱うかどうかを `temporal_id` feature で切り替�
 
 ## 図形から空間IDへの高精度な変換
 
-![球と、それが覆う空間ID](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/sphere_cover.jpg)
+![球と、それが覆う空間ID](https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/sphere_cover.jpg)
 
 **Rust**
 
@@ -74,19 +74,19 @@ Rust 版ではほかの図形も同じように変換できます。
 
 |                      `Coordinate`                      |                         `Line`                         |
 | :----------------------------------------------------: | :----------------------------------------------------: |
-|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/point_cover.jpg" width="360">   |   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/line_cover.jpg" width="360">   |
+|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/point_cover.jpg" width="360">   |   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/line_cover.jpg" width="360">   |
 |                     **`Triangle`**                     |                     **`Polygon`**                      |
-| <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/triangle_cover.jpg" width="360"> | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/polygon_cover.jpg" width="360">  |
+| <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/triangle_cover.jpg" width="360"> | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/polygon_cover.jpg" width="360">  |
 |                      **`Solid`**                       |                     **`Cylinder`**                     |
-|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/solid_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/cylinder_cover.jpg" width="360"> |
+|  <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/solid_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/cylinder_cover.jpg" width="360"> |
 |                       **`Tube`**                       |                 **`geojson::GeoJson`**                 |
-|   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/tube_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/geojson_cover.jpg" width="360">  |
+|   <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/tube_cover.jpg" width="360">   | <img src="https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/geojson_cover.jpg" width="360">  |
 
 ## 時空間データの加工
 
 例えば、道路と建物のリスク値を、それぞれ押し出して拡散させ、1枚のリスクマップに重ね合わせることができます。
 
-![Query の処理の流れ](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/riskmap_flow.jpg)
+![Query の処理の流れ](https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/riskmap_flow.jpg)
 
 **Rust**
 
@@ -136,7 +136,7 @@ const risk = bldgRisk
   .toMap();
 ```
 
-![道路と建物のリスク値から作ったドローンリスクマップ](https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/main/docs/images/riskmap_result.jpg)
+![道路と建物のリスク値から作ったドローンリスクマップ](https://raw.githubusercontent.com/AirBee-Project/spatial-id/main/docs/images/riskmap_result.jpg)
 
 
 ## インストール

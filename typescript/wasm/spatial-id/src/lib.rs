@@ -1,4 +1,4 @@
-//! spatial-id-rs の `SpatialIdSet` と `SpatialIdMap` を JS から使えるようにする。
+//! spatial-id の `SpatialIdSet` と `SpatialIdMap` を JS から使えるようにする。
 //!
 //! 空間 ID は数値列でやりとりする。形式は [`codec`] にある。
 

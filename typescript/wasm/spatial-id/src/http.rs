@@ -1,4 +1,4 @@
-//! spatial-id-rs の HTTP で読むコレクションを JS から使えるようにする。
+//! spatial-id の HTTP で読むコレクションを JS から使えるようにする。
 //!
 //! 読み出しはすべて Promise を返す。開いたコレクションは `Arc` で持ち、読み出し中の Promise と共有する。
 

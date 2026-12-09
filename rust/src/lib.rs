@@ -24,7 +24,7 @@ macro_rules! doc_image {
         concat!(
             "\n\n[",
             $label,
-            "]: https://raw.githubusercontent.com/AirBee-Project/spatial-id-rs/v",
+            "]: https://raw.githubusercontent.com/AirBee-Project/spatial-id/v",
             env!("CARGO_PKG_VERSION"),
             "/",
             $path
