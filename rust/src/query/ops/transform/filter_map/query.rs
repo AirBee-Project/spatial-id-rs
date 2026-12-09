@@ -9,7 +9,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     ///
     /// `f` に渡る [`FlexId`] は、同じ値を持つ領域の断片である。切れ方は木の状態や
     /// [`get`](Self::get) に渡す範囲によって変わるので、`f` の結果が切れ方に左右されないようにする。
-    /// 値だけを見るなら [`filter_map_values`](Self::filter_map_values) を使う。
+    /// 値だけを見るなら [`filter_values`](Self::filter_values) と [`map_values`](Self::map_values) を使う。
     pub fn filter_map<U, F>(self, f: F) -> Query<U, M>
     where
         U: SafeValue + 'static,

@@ -271,7 +271,7 @@ impl Query {
             Node::Int(q) => q,
             Node::Js(q) => {
                 let failure = self.failure.clone();
-                q.try_filter_map_values(move |v: Value| match v {
+                q.try_filter_map(move |_, v: Value| match v {
                     Value::Int(n) => Ok(Some(n)),
                     _ => Err(failure
                         .fail(TypeError::new("a numeric query value must be an integer").into())),
@@ -285,7 +285,7 @@ impl Query {
             Node::Js(q) => q,
             Node::Int(q) => {
                 let failure = self.failure.clone();
-                q.try_filter_map_values(move |n: i64| {
+                q.try_filter_map(move |_, n: i64| {
                     Value::int(n).map(Some).ok_or_else(|| {
                         failure.fail(
                             RangeError::new("a query value exceeds the safe integer range").into(),
