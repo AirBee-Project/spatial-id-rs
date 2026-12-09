@@ -15,7 +15,8 @@ use core::convert::TryFrom;
 use core::marker::PhantomData;
 use core::ops::{Add, Div, Mul, Rem, Sub};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum FalloffAxis {
     F,
     X,
@@ -122,13 +123,31 @@ where
 /// 値を軸方向へ広げながら減衰させる演算子。
 ///
 /// 半径は、線形の減衰では半径の2乗、2次の減衰では半径の4乗が `V` と u64 に収まる範囲で指定する。
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(
+    tag = "op",
+    rename = "falloff",
+    deny_unknown_fields,
+    bound(
+        serialize = "P: crate::query::merge_policy::sealed::Named",
+        deserialize = "P: crate::query::merge_policy::sealed::Named"
+    )
+)]
 pub struct Falloff<P> {
     pub axis: FalloffAxis,
+    #[serde(with = "crate::query::ops::json::zoom")]
     pub z: ZoomLevel,
     pub radius: u32,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::query::ops::json::direction"
+    )]
     pub direction: Option<Side>,
+    #[serde(with = "crate::query::ops::json::pattern")]
     pub pattern: FalloffPattern,
-    _marker: PhantomData<fn() -> P>,
+    #[serde(with = "crate::query::ops::json::policy")]
+    policy: PhantomData<fn() -> P>,
 }
 
 impl<P> Falloff<P> {
@@ -146,7 +165,7 @@ impl<P> Falloff<P> {
             radius,
             direction,
             pattern,
-            _marker: PhantomData,
+            policy: PhantomData,
         })
     }
 }

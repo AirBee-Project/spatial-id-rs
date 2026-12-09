@@ -51,6 +51,7 @@ rand = { version = "0.10.2", optional = true }
 rayon = { version = "1.10", optional = true }
 geojson = { version = "1.0.0", default-features = false, optional = true }
 xmlparser = { version = "0.13", default-features = false, optional = true }
+erased-serde = { version = "0.4", default-features = false, features = ["alloc"], optional = true }
 compio = { version = "0.19.2", features = ["fs"], optional = true }
 flume = { version = "0.12", default-features = false, features = ["async"], optional = true }
 crc32c = { version = "0.6", optional = true }
@@ -70,7 +71,7 @@ rayon = ["dep:rayon"]
 random = ["dep:rand"]
 temporal_id = []
 # 破壊的な変更があり得るAPI
-unstable = ["dep:xmlparser"]
+unstable = ["dep:xmlparser", "dep:erased-serde"]
 disk = [
     "std",
     "unstable",
