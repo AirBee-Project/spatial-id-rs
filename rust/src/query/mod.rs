@@ -17,6 +17,7 @@ pub use traits::{ReadAsync, ReadMode, ReadSync, SafeValue, Source, SyncSource};
 
 use crate::Error;
 use alloc::boxed::Box;
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -27,15 +28,18 @@ use core::marker::PhantomData;
 pub struct Query<V: SafeValue + 'static, M: ReadMode = ReadSync>(Node<V>, PhantomData<fn() -> M>);
 
 /// 子の読み方は親の `M` に含まれるので、子は読み方を区別せずに持つ。
+///
+/// 演算子と入力源は [`Arc`] で持ち、木を複製しても中身を写さずに済むようにする。
+#[derive(Clone)]
 pub(crate) enum Node<V: SafeValue + 'static> {
     /// 演算の起点
-    Source(Box<dyn DynSource<V>>),
+    Source(Arc<dyn DynSource<V>>),
 
     /// 連続した単項演算子
-    Unary(Vec<Box<dyn UnaryOperator<V>>>, Box<Node<V>>),
+    Unary(Vec<Arc<dyn UnaryOperator<V>>>, Box<Node<V>>),
 
     /// 二項演算
-    Binary(Box<dyn BinaryOperator<V>>, Box<Node<V>>, Box<Node<V>>),
+    Binary(Arc<dyn BinaryOperator<V>>, Box<Node<V>>, Box<Node<V>>),
 
     /// エラー状態を保持
     Error(Error),
@@ -54,11 +58,11 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     {
         match self.0 {
             Node::Unary(mut ops, input) => {
-                ops.push(Box::new(op));
+                ops.push(Arc::new(op));
                 Query::new(Node::Unary(ops, input))
             }
             other => Query::new(Node::Unary(
-                vec![Box::new(op) as Box<dyn UnaryOperator<V>>],
+                vec![Arc::new(op) as Arc<dyn UnaryOperator<V>>],
                 Box::new(other),
             )),
         }
@@ -72,7 +76,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     ) -> Query<V, M::Join<M2>> {
         let node = match (self.0, other.0) {
             (Node::Error(e), _) | (_, Node::Error(e)) => Node::Error(e),
-            (lhs, rhs) => Node::Binary(Box::new(op), Box::new(lhs), Box::new(rhs)),
+            (lhs, rhs) => Node::Binary(Arc::new(op), Box::new(lhs), Box::new(rhs)),
         };
         Query::new(node)
     }
@@ -80,12 +84,12 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
 
 impl<S: SyncSource + 'static> From<S> for Query<S::Value, ReadSync> {
     fn from(source: S) -> Self {
-        Query::new(Node::Source(Box::new(SyncBox(source))))
+        Query::new(Node::Source(Arc::new(SyncBox(source))))
     }
 }
 
 impl<S: Source<Mode = ReadAsync> + 'static> From<S> for Query<S::Value, ReadAsync> {
     fn from(source: S) -> Self {
-        Query::new(Node::Source(Box::new(AsyncBox(source))))
+        Query::new(Node::Source(Arc::new(AsyncBox(source))))
     }
 }
