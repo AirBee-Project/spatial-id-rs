@@ -564,7 +564,7 @@ impl FlexId {
     /// よって返した領域と重なるデータは自身のあとには出てこない。返す領域は互いに重ならず、
     /// カノニカル列の順（浅い位置から深い位置の順）に並ぶ。
     ///
-    /// 2 つのルート [`ROOTS`](Self::ROOTS) は `[UPPER_MAX, LOWER_MAX]` の順に並ぶので、
+    /// 全空間は [`UPPER_MAX`](Self::UPPER_MAX)・[`LOWER_MAX`](Self::LOWER_MAX) の 2 つのルートにこの順で分かれるので、
     /// 自身が [`LOWER_MAX`](Self::LOWER_MAX) 側にあれば、先頭に [`UPPER_MAX`](Self::UPPER_MAX) 全体を返す。
     ///
     /// 個数は経路上の配置コード 1 の数で、各次元のインデックスの 1 のビット数の和
