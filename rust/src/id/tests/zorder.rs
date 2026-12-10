@@ -50,6 +50,77 @@ proptest! {
     }
 }
 
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// `passed_regions` が返す領域は互いに重ならず、すべて自身より前にあり、個数は `len` と一致する。
+    #[test]
+    fn passed_regions_are_disjoint_and_before(s in FlexId::arb_with_time(0..=6, 0..=4)) {
+        let iter = s.passed_regions();
+        let len = iter.len();
+        let regions: Vec<FlexId> = iter.collect();
+        prop_assert_eq!(regions.len(), len);
+        for pair in regions.windows(2) {
+            prop_assert!(pair[0] < pair[1], "{:?} と {:?} がカノニカル列の順でない", pair[0], pair[1]);
+        }
+        for q in &regions {
+            prop_assert!(*q < s, "{q:?} が {s:?} より前にない");
+        }
+    }
+
+    /// カノニカル列の各データについて、前のデータは `passed_regions` のどれかに含まれ、
+    /// 後のデータはどれとも重ならない。
+    #[test]
+    fn passed_regions_split_canonical_sequence(entries in arb_shallow_entries()) {
+        let table: SpatialIdMap<u64> = entries.into_iter().collect();
+        let seq: Vec<FlexId> = table.iter().flex_ids().map(|(id, _)| id).collect();
+        for (i, s) in seq.iter().enumerate() {
+            let regions: Vec<FlexId> = s.passed_regions().collect();
+            for t in &seq[..i] {
+                prop_assert!(
+                    regions.iter().any(|q| q.contains(t)),
+                    "前の {t:?} が {s:?} の領域 {regions:?} に含まれない"
+                );
+            }
+            for t in &seq[i + 1..] {
+                prop_assert!(
+                    regions.iter().all(|q| !q.intersects(t)),
+                    "後の {t:?} が {s:?} の領域 {regions:?} と重なる"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn passed_regions_of_roots_and_negative_f() {
+    assert_eq!(FlexId::UPPER_MAX.passed_regions().len(), 0);
+    assert_eq!(
+        FlexId::LOWER_MAX.passed_regions().collect::<Vec<_>>(),
+        [FlexId::UPPER_MAX]
+    );
+    // F = -1 は LOWER_MAX 側で、ルートより下の配置コードは 1
+    let s = FlexId::new(1, -1, 0, 0, 0, 0).unwrap();
+    assert_eq!(
+        s.passed_regions().collect::<Vec<_>>(),
+        [FlexId::UPPER_MAX, FlexId::new(1, -2, 0, 0, 0, 0).unwrap()]
+    );
+}
+
+#[test]
+fn passed_regions_skip_exhausted_dimensions() {
+    // 経路は F X Y F F（X, Y はズーム 1 で割り終える）、配置コードは 1 1 0 0 1
+    let s = FlexId::new(3, 0b101, 1, 1, 1, 0).unwrap();
+    assert_eq!(
+        s.passed_regions().collect::<Vec<_>>(),
+        [
+            FlexId::new(1, 0, 0, 0, 0, 0).unwrap(),
+            FlexId::new(1, 1, 1, 0, 0, 0).unwrap(),
+            FlexId::new(3, 0b100, 1, 1, 1, 0).unwrap(),
+        ]
+    );
+}
+
 #[test]
 fn partial_order_is_antisymmetric_and_transitive() {
     let mut rng = ChaCha8Rng::seed_from_u64(0x2545_F491_4F6C_DD1D);
