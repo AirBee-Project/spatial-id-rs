@@ -551,6 +551,86 @@ impl FlexId {
         ((self.root_index() as u128) << 125) | (interleaved_30 << 5) | t_bot5
     }
 
+    /// カノニカル列で自身が出てきた時点で、もう出てこない領域を返す。
+    ///
+    /// 同じ FlexTree のカノニカル列について、自身以外のデータ `t` は次の 3 つが同値になる。
+    ///
+    /// 1. `t` は自身より前に出てくる。
+    /// 2. `t` は、返した領域のどれかと重なる。
+    /// 3. `t` は、返した領域のどれかに含まれる。
+    ///
+    /// よって返した領域と重なるデータは自身のあとには出てこない。返す領域は互いに重ならず、
+    /// カノニカル列の順（浅い位置から深い位置の順）に並ぶ。
+    ///
+    /// 全空間は [`UPPER_MAX`](Self::UPPER_MAX)・[`LOWER_MAX`](Self::LOWER_MAX) の 2 つのルートにこの順で分かれるので、
+    /// 自身が [`LOWER_MAX`](Self::LOWER_MAX) 側にあれば、先頭に [`UPPER_MAX`](Self::UPPER_MAX) 全体を返す。
+    ///
+    /// 個数は経路上の配置コード 1 の数で、各次元のインデックスの 1 のビット数の和
+    /// （と、[`LOWER_MAX`](Self::LOWER_MAX) 側なら 1）に等しい。
+    ///
+    /// ```ignore
+    /// // F, X, Y の順に 1 段ずつ割り、配置コードは 1, 0, 1。
+    /// let s = FlexId::new(1, 1, 1, 0, 1, 1).unwrap();
+    /// let passed: Vec<FlexId> = s.flextree_passed_regions().collect();
+    /// assert_eq!(
+    ///     passed,
+    ///     [
+    ///         FlexId::new(1, 0, 0, 0, 0, 0).unwrap(), // F で下側に外れた子
+    ///         FlexId::new(1, 1, 1, 0, 1, 0).unwrap(), // Y で下側に外れた子
+    ///     ]
+    /// );
+    /// ```
+    #[cfg(test)]
+    pub(crate) fn flextree_passed_regions(&self) -> impl ExactSizeIterator<Item = FlexId> {
+        let id = *self;
+        let in_lower_root = id.root_index() == 1;
+        // F はルート（符号）より下の `f_zoomlevel` ビットだけが配置コード
+        let f_bits = (id.f_index() as u32) & ((1u32 << id.f_zoomlevel()) - 1);
+        let ones = f_bits.count_ones()
+            + id.x_index().count_ones()
+            + id.y_index().count_ones()
+            + id.t_index().count_ones();
+
+        // 経路上で次に調べる位置。ズーム深さ `depth` で `Dimension::ALL[dim]` を割る位置で、
+        // FlexId の PartialOrd の順（深さ順、同じ深さなら F→X→Y→T）に進む。
+        let (mut depth, mut dim) = (0u8, 0usize);
+        (0..ones as usize + usize::from(in_lower_root)).map(move |i| {
+            if in_lower_root && i == 0 {
+                return FlexId::UPPER_MAX;
+            }
+            // 残りの個数ぶんしか呼ばれないので、この先に配置コード 1 の位置が必ずある
+            loop {
+                let (d, dimension) = (depth, Dimension::ALL[dim]);
+                dim += 1;
+                if dim == Dimension::ALL.len() {
+                    dim = 0;
+                    depth += 1;
+                }
+
+                let z = id.zoomlevel_on(dimension);
+                if d >= z || (id.index_on(dimension) >> (z - 1 - d)) & 1 == 0 {
+                    continue;
+                }
+
+                // この位置で割った側（上側）の子。各次元はこの位置までに割り終えたぶんだけ深い。
+                let zoom =
+                    Dimension::ALL.map(|e| id.zoomlevel_on(e).min(d + u8::from(e <= dimension)));
+                let mut q = id.ancestor_at(zoom);
+                // 最後に割った次元の配置コードを 1 から 0 へ反転し、下側に外れた子にする
+                match dimension {
+                    Dimension::F => q.f_index &= !1,
+                    Dimension::X => q.x_index &= !1,
+                    Dimension::Y => q.y_index &= !1,
+                    #[cfg(feature = "temporal_id")]
+                    Dimension::T => q.t_index &= !1,
+                    #[cfg(not(feature = "temporal_id"))]
+                    Dimension::T => unreachable!("temporal_id 無効時は T を割らない"),
+                }
+                return q;
+            }
+        })
+    }
+
     /// FlexId の PartialOrd における `self` と `other` の関係を求める。
     ///
     /// 両方が割られた位置で先に食い違えば [`ZOrderRel::Less`] または [`ZOrderRel::Greater`]、
