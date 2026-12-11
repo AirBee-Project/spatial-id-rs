@@ -300,7 +300,7 @@ impl<'a, A: Attribute> Parser<'a, A> {
         if self.lod.is_none() {
             return;
         }
-        // EPSG:6697 の座標順は 緯度 経度 楕円体高。
+        // EPSG:6697 の座標順は 緯度 経度 標高。空間IDも標高を基準とするので、そのまま使う。
         let points = self
             .pos_values
             .as_chunks::<3>()
