@@ -53,10 +53,10 @@ proptest! {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// `passed_regions` が返す領域は互いに重ならず、すべて自身より前にあり、個数は `len` と一致する。
+    /// `flextree_passed_regions` が返す領域は互いに重ならず、すべて自身より前にあり、個数は `len` と一致する。
     #[test]
-    fn passed_regions_are_disjoint_and_before(s in FlexId::arb_with_time(0..=6, 0..=4)) {
-        let iter = s.passed_regions();
+    fn flextree_passed_regions_are_disjoint_and_before(s in FlexId::arb_with_time(0..=6, 0..=4)) {
+        let iter = s.flextree_passed_regions();
         let len = iter.len();
         let regions: Vec<FlexId> = iter.collect();
         prop_assert_eq!(regions.len(), len);
@@ -68,14 +68,14 @@ proptest! {
         }
     }
 
-    /// カノニカル列の各データについて、前のデータは `passed_regions` のどれかに含まれ、
+    /// カノニカル列の各データについて、前のデータは `flextree_passed_regions` のどれかに含まれ、
     /// 後のデータはどれとも重ならない。
     #[test]
-    fn passed_regions_split_canonical_sequence(entries in arb_shallow_entries()) {
+    fn flextree_passed_regions_split_canonical_sequence(entries in arb_shallow_entries()) {
         let table: SpatialIdMap<u64> = entries.into_iter().collect();
         let seq: Vec<FlexId> = table.iter().flex_ids().map(|(id, _)| id).collect();
         for (i, s) in seq.iter().enumerate() {
-            let regions: Vec<FlexId> = s.passed_regions().collect();
+            let regions: Vec<FlexId> = s.flextree_passed_regions().collect();
             for t in &seq[..i] {
                 prop_assert!(
                     regions.iter().any(|q| q.contains(t)),
@@ -93,26 +93,28 @@ proptest! {
 }
 
 #[test]
-fn passed_regions_of_roots_and_negative_f() {
-    assert_eq!(FlexId::UPPER_MAX.passed_regions().len(), 0);
+fn flextree_passed_regions_of_roots_and_negative_f() {
+    assert_eq!(FlexId::UPPER_MAX.flextree_passed_regions().len(), 0);
     assert_eq!(
-        FlexId::LOWER_MAX.passed_regions().collect::<Vec<_>>(),
+        FlexId::LOWER_MAX
+            .flextree_passed_regions()
+            .collect::<Vec<_>>(),
         [FlexId::UPPER_MAX]
     );
     // F = -1 は LOWER_MAX 側で、ルートより下の配置コードは 1
     let s = FlexId::new(1, -1, 0, 0, 0, 0).unwrap();
     assert_eq!(
-        s.passed_regions().collect::<Vec<_>>(),
+        s.flextree_passed_regions().collect::<Vec<_>>(),
         [FlexId::UPPER_MAX, FlexId::new(1, -2, 0, 0, 0, 0).unwrap()]
     );
 }
 
 #[test]
-fn passed_regions_skip_exhausted_dimensions() {
+fn flextree_passed_regions_skip_exhausted_dimensions() {
     // 経路は F X Y F F（X, Y はズーム 1 で割り終える）、配置コードは 1 1 0 0 1
     let s = FlexId::new(3, 0b101, 1, 1, 1, 0).unwrap();
     assert_eq!(
-        s.passed_regions().collect::<Vec<_>>(),
+        s.flextree_passed_regions().collect::<Vec<_>>(),
         [
             FlexId::new(1, 0, 0, 0, 0, 0).unwrap(),
             FlexId::new(1, 1, 1, 0, 0, 0).unwrap(),

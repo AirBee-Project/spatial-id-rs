@@ -568,12 +568,10 @@ impl FlexId {
     /// 個数は経路上の配置コード 1 の数で、各次元のインデックスの 1 のビット数の和
     /// （と、[`LOWER_MAX`](Self::LOWER_MAX) 側なら 1）に等しい。
     ///
-    /// ```
-    /// # use spatial_id::SpatialId;
-    /// # use spatial_id::FlexId;
+    /// ```ignore
     /// // F, X, Y の順に 1 段ずつ割り、配置コードは 1, 0, 1。
     /// let s = FlexId::new(1, 1, 1, 0, 1, 1).unwrap();
-    /// let passed: Vec<FlexId> = s.passed_regions().collect();
+    /// let passed: Vec<FlexId> = s.flextree_passed_regions().collect();
     /// assert_eq!(
     ///     passed,
     ///     [
@@ -582,7 +580,8 @@ impl FlexId {
     ///     ]
     /// );
     /// ```
-    pub fn passed_regions(&self) -> impl ExactSizeIterator<Item = FlexId> {
+    #[cfg(test)]
+    pub(crate) fn flextree_passed_regions(&self) -> impl ExactSizeIterator<Item = FlexId> {
         let id = *self;
         let in_lower_root = id.root_index() == 1;
         // F はルート（符号）より下の `f_zoomlevel` ビットだけが配置コード
