@@ -32,32 +32,46 @@ use futures_util::{FutureExt, Stream};
 pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
     query: &'a QueryNode<V>,
     targets: Vec<RangeId>,
-    // 全体を評価するときは、範囲との交差も切り取りも要らない
-    whole: bool,
-    clip: bool,
-    // `targets` の和。要素との共通部分を、互いに素な FlexId の Z-order 列で取り出すのに使う
-    clipper: Option<SpatialIdSet>,
+    filter: Filter,
     // 切り取った断片を、返す順の逆に積んでおく
     pending: Vec<(FlexId, V)>,
-    stream: Option<QueryIter<'a, V>>,
-    // Stream として読むときの、評価を始めている途中の Future
-    starting: Option<BoxFuture<'a, Result<QueryIter<'a, V>, Error>>>,
-    finished: bool,
+    state: State<'a, V>,
     mode: PhantomData<fn() -> M>,
+}
+
+/// 評価した要素を `targets` でどう絞るか。
+enum Filter {
+    /// 全体を評価するので、範囲との交差も切り取りも要らない
+    Whole,
+    /// `targets` と交差する要素をそのまま返す
+    Overlapping,
+    /// `targets` の和。要素との共通部分を、互いに素な FlexId の Z-order 列で取り出すのに使う
+    Clip(SpatialIdSet),
+}
+
+enum State<'a, V> {
+    Idle,
+    /// Stream として読むときの、評価を始めている途中
+    Starting(BoxFuture<'a, Result<QueryIter<'a, V>, Error>>),
+    Running(QueryIter<'a, V>),
+    Done,
 }
 
 impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
     pub(super) fn new(query: &'a QueryNode<V>, targets: Vec<RangeId>, clip: bool) -> Self {
+        let filter = if targets == [RangeId::WHOLE] {
+            Filter::Whole
+        } else if clip {
+            Filter::Clip(targets.iter().copied().collect())
+        } else {
+            Filter::Overlapping
+        };
         Self {
             query,
-            whole: targets == [RangeId::WHOLE],
             targets,
-            clip,
-            clipper: None,
+            filter,
             pending: Vec::new(),
-            stream: None,
-            starting: None,
-            finished: false,
+            state: State::Idle,
             mode: PhantomData,
         }
     }
@@ -92,18 +106,16 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
     }
 
     fn next_flex(&mut self) -> Option<Result<(FlexId, V), Error>> {
-        if self.stream.is_none() && !self.finished {
-            let stream = self.start();
+        if let State::Idle = self.state {
+            let stream = self
+                .query
+                .validate()
+                .and_then(|()| self.query.stream_within(self.targets.clone()));
             if let Err(e) = self.begin(stream) {
                 return Some(Err(e));
             }
         }
         self.pull()
-    }
-
-    fn start(&mut self) -> Result<QueryIter<'a, V>, Error> {
-        self.prepare()?;
-        self.query.stream_within(self.targets.clone())
     }
 }
 
@@ -128,21 +140,15 @@ impl<V: SafeValue + 'static, M: ReadMode> Stream for QueryOutput<'_, V, M> {
     /// そのあとの演算と 2 件目からの要素は同期で返す。
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = self.get_mut();
-        if this.stream.is_none() && !this.finished {
-            let starting = match this.starting.as_mut() {
-                Some(starting) => starting,
-                None => match this.prepare() {
-                    Ok(()) => this
-                        .starting
-                        .insert(this.query.stream_within_async(this.targets.clone())),
-                    Err(e) => {
-                        this.finished = true;
-                        return Poll::Ready(Some(Err(e)));
-                    }
-                },
-            };
+        if let State::Idle = this.state {
+            if let Err(e) = this.query.validate() {
+                this.state = State::Done;
+                return Poll::Ready(Some(Err(e)));
+            }
+            this.state = State::Starting(this.query.stream_within_async(this.targets.clone()));
+        }
+        if let State::Starting(starting) = &mut this.state {
             let stream = ready!(starting.poll_unpin(cx));
-            this.starting = None;
             if let Err(e) = this.begin(stream) {
                 return Poll::Ready(Some(Err(e)));
             }
@@ -155,19 +161,15 @@ impl<V: SafeValue + 'static, M: ReadMode> Stream for QueryOutput<'_, V, M> {
 }
 
 impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
-    /// 評価を始める前に、Query を検証し、切り取りに使う範囲を用意する。
-    fn prepare(&mut self) -> Result<(), Error> {
-        self.query.validate()?;
-        if self.clip && !self.whole {
-            self.clipper = Some(self.targets.iter().copied().collect());
-        }
-        Ok(())
-    }
-
     /// 評価を始めた結果 `stream` を受け取る。失敗したら、以降は何も返さないようにしてそのエラーを返す。
     fn begin(&mut self, stream: Result<QueryIter<'a, V>, Error>) -> Result<(), Error> {
-        let stream = stream.inspect_err(|_| self.finished = true)?;
-        self.stream = Some(stream);
+        self.state = match stream {
+            Ok(stream) => State::Running(stream),
+            Err(e) => {
+                self.state = State::Done;
+                return Err(e);
+            }
+        };
         Ok(())
     }
 
@@ -177,21 +179,22 @@ impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
             if let Some(piece) = self.pending.pop() {
                 return Some(Ok(piece));
             }
-            let (id, value) = match self.stream.as_mut()?.next()? {
+            let State::Running(stream) = &mut self.state else {
+                return None;
+            };
+            let (id, value) = match stream.next()? {
                 Ok(item) => item,
                 Err(e) => return Some(Err(e)),
             };
-            if self.whole {
-                return Some(Ok((id, value)));
-            }
             // 入力源や演算は範囲の外にはみ出した要素も返しうるので、範囲の中にある部分だけを残す
-            match &self.clipper {
-                None => {
+            match &self.filter {
+                Filter::Whole => return Some(Ok((id, value))),
+                Filter::Overlapping => {
                     if self.targets.iter().any(|t| id.intersects_range(t)) {
                         return Some(Ok((id, value)));
                     }
                 }
-                Some(clipper) => {
+                Filter::Clip(clipper) => {
                     let start = self.pending.len();
                     self.pending.extend(
                         clipper
