@@ -25,9 +25,9 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
 }
 
 impl<V: SafeValue + 'static> QueryNode<V> {
-    fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
         match self {
-            QueryNode::Source(_) => Ok(()),
+            QueryNode::Source(s) => s.validate(),
             QueryNode::Unary(ops, input) => {
                 input.validate()?;
                 for op in ops {
@@ -350,27 +350,6 @@ impl<V: SafeValue + 'static> QueryNode<V> {
                 }
                 QueryNode::Error(e) => Err(e.clone()),
             }
-        })
-    }
-
-    /// 入れ子の Query を入力源として読む。[`validate`](Self::validate) は入力源の中まで辿らないので、ここで検証してから評価する。
-    pub(crate) fn stream_validated<'a>(
-        &'a self,
-        targets: &[RangeId],
-    ) -> Result<QueryIter<'a, V>, Error> {
-        self.validate()?;
-        self.stream_within(targets.to_vec())
-    }
-
-    /// [`stream_validated`](Self::stream_validated) と同じ列を、入力源を非同期に読んで組み立てる。
-    pub(crate) fn stream_validated_async<'a>(
-        &'a self,
-        targets: &[RangeId],
-    ) -> BoxFuture<'a, Result<QueryIter<'a, V>, Error>> {
-        let targets = targets.to_vec();
-        Box::pin(async move {
-            self.validate()?;
-            self.stream_within_async(targets).await
         })
     }
 

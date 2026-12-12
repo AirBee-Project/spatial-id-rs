@@ -33,15 +33,19 @@ where
     U: SafeValue + 'static,
     F: Fn(FlexId, V) -> Option<U> + Send + Sync + 'static,
 {
+    fn validate(&self) -> Result<(), Error> {
+        self.inner.validate()
+    }
+
     fn read<'a>(&'a self, targets: &[RangeId]) -> Result<QueryIter<'a, U>, Error> {
         Ok(self
             .inner
-            .stream_validated(targets)?
+            .stream_within(targets.to_vec())?
             .filter_map_ordered(&self.f))
     }
 
     fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, U> {
-        let input = self.inner.stream_validated_async(targets);
+        let input = self.inner.stream_within_async(targets.to_vec());
         let mapped = input.map_ok(|input| stream::iter(input.filter_map_ordered(&self.f)));
         Box::pin(stream::once(mapped).try_flatten())
     }
@@ -70,15 +74,19 @@ where
     U: SafeValue + 'static,
     F: Fn(FlexId, V) -> Result<Option<U>, Error> + Send + Sync + 'static,
 {
+    fn validate(&self) -> Result<(), Error> {
+        self.inner.validate()
+    }
+
     fn read<'a>(&'a self, targets: &[RangeId]) -> Result<QueryIter<'a, U>, Error> {
         Ok(self
             .inner
-            .stream_validated(targets)?
+            .stream_within(targets.to_vec())?
             .try_filter_map_ordered(&self.f))
     }
 
     fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, U> {
-        let input = self.inner.stream_validated_async(targets);
+        let input = self.inner.stream_within_async(targets.to_vec());
         let mapped = input.map_ok(|input| stream::iter(input.try_filter_map_ordered(&self.f)));
         Box::pin(stream::once(mapped).try_flatten())
     }

@@ -79,6 +79,11 @@ mod sealed {
 
 /// [`Query`] の木に置く、読み方を消した入力源。
 pub(crate) trait DynSource<V>: Send + Sync {
+    /// 入れ子の [`Query`] を持つ入力源は、その中まで検証する。
+    fn validate(&self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// [`SyncSource::read`] と同じ。同期の評価は [`ReadSync`] の [`Query`] からしか始まらないので、[`ReadAsync`] の入力源では呼ばれない。
     fn read<'a>(&'a self, targets: &[RangeId]) -> Result<QueryIter<'a, V>, Error>;
 
