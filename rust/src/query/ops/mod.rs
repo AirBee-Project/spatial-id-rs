@@ -6,6 +6,3 @@ pub(crate) mod transform;
 
 /// 二項演算
 pub(crate) mod binary;
-
-/// 演算子を JSON に読み書きするときの、欄ごとの変換。
-pub(crate) mod json;

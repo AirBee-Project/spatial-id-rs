@@ -18,38 +18,22 @@ pub use saturating_sub::SaturatingSub;
 pub use sum::Sum;
 
 // 外部から名前を参照できないので、MergePolicy と SaturatingAdd をこのクレートの型だけに限れる
-pub(crate) mod sealed {
+mod sealed {
     pub trait Sealed {}
-
-    /// 規則の名前。JSON にはこの名前で書き、読むときはこの名前から規則の型を選ぶ。
-    pub trait Named: Sealed {
-        const NAME: &'static str;
-    }
 }
 
-macro_rules! impl_named {
-    ($($t:ty => $name:literal),*) => {$(
-        impl sealed::Sealed for $t {}
-        impl sealed::Named for $t {
-            const NAME: &'static str = $name;
-        }
-    )*};
-}
-
-impl_named!(
-    Average => "average",
-    KeepExisting => "keepExisting",
-    Max => "max",
-    Min => "min",
-    Overwrite => "overwrite",
-    SaturatingSub => "saturatingSub",
-    Sum => "sum"
-);
+impl sealed::Sealed for Average {}
+impl sealed::Sealed for KeepExisting {}
+impl sealed::Sealed for Max {}
+impl sealed::Sealed for Min {}
+impl sealed::Sealed for Overwrite {}
+impl sealed::Sealed for SaturatingSub {}
+impl sealed::Sealed for Sum {}
 
 /// 同一の空間に複数の値が集まったときに、それらを1つの値に集約する規則。
 ///
 /// 実装はこのモジュールの型に限り、外部の型には実装できない。
-pub trait MergePolicy<V>: sealed::Named + Send + Sync + 'static {
+pub trait MergePolicy<V>: sealed::Sealed + Send + Sync + 'static {
     /// この集約規則が可換（`resolve(a, b) == resolve(b, a)`）であるかどうか
     const IS_COMMUTATIVE: bool;
 
