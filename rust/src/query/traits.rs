@@ -141,4 +141,15 @@ pub(crate) trait UnaryOperator<V: SafeValue + 'static>: Send + Sync {
 
     /// 与えられた出力領域を計算するために必要な入力領域を `out` へ追加する。
     fn reverse_target(&self, output_target: RangeId, out: &mut Vec<RangeId>);
+
+    /// 出力領域 `bounds` を得るのに必要な入力領域を、重複なく返す。
+    fn input_bounds(&self, bounds: Vec<RangeId>) -> Vec<RangeId> {
+        let mut req = Vec::with_capacity(bounds.len());
+        for r in bounds {
+            self.reverse_target(r, &mut req);
+        }
+        req.sort_unstable();
+        req.dedup();
+        req
+    }
 }

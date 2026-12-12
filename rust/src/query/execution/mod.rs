@@ -1,10 +1,8 @@
 use super::Query;
 use super::query_iter::{BoxFuture, QueryIter};
-use super::traits::UnaryOperator;
 use crate::query::{QueryNode, ReadMode, SafeValue};
 use crate::{Error, RangeId};
 use alloc::boxed::Box;
-use alloc::sync::Arc;
 use alloc::vec::Vec;
 use futures_util::{StreamExt, future};
 
@@ -28,12 +26,9 @@ impl<V: SafeValue + 'static> QueryNode<V> {
     pub(crate) fn validate(&self) -> Result<(), Error> {
         match self {
             QueryNode::Source(s) => s.validate(),
-            QueryNode::Unary(ops, input) => {
+            QueryNode::Unary(op, input) => {
                 input.validate()?;
-                for op in ops {
-                    op.validate()?;
-                }
-                Ok(())
+                op.validate()
             }
             QueryNode::Binary(op, lhs, rhs) => {
                 lhs.validate()?;
@@ -281,14 +276,7 @@ impl<V: SafeValue + 'static> QueryNode<V> {
 
         match self {
             QueryNode::Source(s) => s.read(&bounds),
-            QueryNode::Unary(ops, input) => {
-                let req = Self::input_bounds(ops, bounds);
-                if req.is_empty() {
-                    return Ok(QueryIter::new(core::iter::empty()));
-                }
-                ops.iter()
-                    .try_fold(input.stream_within(req)?, |s, op| op.run(s))
-            }
+            QueryNode::Unary(op, input) => op.run(input.stream_within(op.input_bounds(bounds))?),
             QueryNode::Binary(op, lhs, rhs) => {
                 let lhs_bounds = bounds.clone();
                 // wasm32 では非 Send な JS コールバックを呼び出し元スレッドに留めるため、別スレッドへ分岐しない。
@@ -331,13 +319,8 @@ impl<V: SafeValue + 'static> QueryNode<V> {
                     }
                     Ok(QueryIter::new(items.into_iter()))
                 }
-                QueryNode::Unary(ops, input) => {
-                    let req = Self::input_bounds(ops, bounds);
-                    if req.is_empty() {
-                        return Ok(QueryIter::new(core::iter::empty()));
-                    }
-                    let input = input.stream_within_async(req).await?;
-                    ops.iter().try_fold(input, |s, op| op.run(s))
+                QueryNode::Unary(op, input) => {
+                    op.run(input.stream_within_async(op.input_bounds(bounds)).await?)
                 }
                 QueryNode::Binary(op, lhs, rhs) => {
                     // 片方が失敗したら、もう片方は drop して読むのを止める
@@ -350,19 +333,6 @@ impl<V: SafeValue + 'static> QueryNode<V> {
                 }
                 QueryNode::Error(e) => Err(e.clone()),
             }
-        })
-    }
-
-    /// 単項演算の並び `ops` が出力領域 `bounds` を得るのに要る入力領域。
-    fn input_bounds(ops: &[Arc<dyn UnaryOperator<V>>], bounds: Vec<RangeId>) -> Vec<RangeId> {
-        ops.iter().rev().fold(bounds, |req, op| {
-            let mut next = Vec::with_capacity(req.len());
-            for r in req {
-                op.reverse_target(r, &mut next);
-            }
-            next.sort_unstable();
-            next.dedup();
-            next
         })
     }
 }
