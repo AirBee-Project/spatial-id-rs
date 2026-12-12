@@ -21,40 +21,13 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     #[test]
-    fn shift_fxy_matches_chained_shifts(entries in arb_shift_entries()) {
-        let table: SpatialIdMap<u32> = entries.into_iter().collect();
-        for (f, x, y) in DELTAS {
-            let fused = table
-                .clone()
-                .query()
-                .shift_fxy(6, f, x, y)
-                .get(..)
-                .collect::<Result<crate::SpatialIdMap<_>, _>>();
-            let chained = table
-                .clone()
-                .query()
-                .shift_f(6, f)
-                .shift_x(6, x)
-                .shift_y(6, y)
-                .get(..)
-                .collect::<Result<crate::SpatialIdMap<_>, _>>();
-            prop_assert_eq!(fused.is_ok(), chained.is_ok(), "({:?})", (f, x, y));
-            if let (Ok(fused), Ok(chained)) = (fused, chained) {
-                prop_assert_eq!(fused, chained, "({:?})", (f, x, y));
-            }
-        }
-    }
-
-    #[test]
-    fn shift_fxy_partial_get_matches_whole(entries in arb_shift_entries()) {
+    fn shift_partial_get_matches_whole(entries in arb_shift_entries()) {
         let table: SpatialIdMap<u32> = entries.into_iter().collect();
         let target = RangeId::new(4, [-3, 5], [2, 9], [4, 12]).unwrap();
         for (f, x, y) in DELTAS {
-            let query = table.clone().query().shift_fxy(6, f, x, y);
-            let Ok(expected) = table
-                .clone()
-                .query()
-                .shift_fxy(6, f, x, y)
+            let shifted = || table.clone().query().shift_f(6, f).shift_x(6, x).shift_y(6, y);
+            let query = shifted();
+            let Ok(expected) = shifted()
                 .get(..)
                 .collect::<Result<crate::SpatialIdMap<_>, _>>()
             else {

@@ -429,12 +429,23 @@ impl Query {
         self.stack.push(Entry::Async(map.node(&self.failure)));
     }
 
-    pub fn shift(&mut self, z: f64, f: f64, x: f64, y: f64) -> Result<(), JsError> {
+    /// `axis` は 0 が F、1 が X、2 が Y。
+    pub fn shift(&mut self, axis: u8, z: f64, index: f64) -> Result<(), JsError> {
         let z: u8 = integer(z, "z")?;
-        let (f, x, y): (i32, i32, i32) = (integer(f, "f")?, integer(x, "x")?, integer(y, "y")?);
+        let index: i32 = integer(index, "index")?;
+        macro_rules! shift {
+            ($q:expr) => {
+                match axis {
+                    0 => $q.shift_f(z, index),
+                    1 => $q.shift_x(z, index),
+                    2 => $q.shift_y(z, index),
+                    _ => return Err(JsError::new("unknown axis")),
+                }
+            };
+        }
         let entry = each_mode!(self.pop()?, n => match n {
-            QueryNode::Js(q) => QueryNode::Js(q.shift_fxy(z, f, x, y)),
-            QueryNode::Int(q) => QueryNode::Int(q.shift_fxy(z, f, x, y)),
+            QueryNode::Js(q) => QueryNode::Js(shift!(q)),
+            QueryNode::Int(q) => QueryNode::Int(shift!(q)),
         });
         self.stack.push(entry);
         Ok(())

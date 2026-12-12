@@ -2,7 +2,7 @@
 
 `Query` の公開メソッドと、引数に渡す型・値の言語別対応表。新しい言語を追加したときは列を追加する。
 
-空間の軸に作用する演算の名前は「動作_軸」とし、作用する軸を接尾辞で表す（`_f`・`_x`・`_y`、3軸まとめてなら `_fxy`）。TypeScript では camelCase にする（`shiftFxy`、`zoomOutFxy`）。
+空間の軸に作用する演算の名前は「動作_軸」とし、作用する軸を接尾辞で表す（`_f`・`_x`・`_y`、3軸まとめてなら `_fxy`）。TypeScript では camelCase にする（`shiftF`、`zoomOutFxy`）。
 
 ---
 
@@ -23,7 +23,6 @@
 
 | 働き | Rust | TypeScript |
 |---|---|---|
-| F・X・Y 方向へまとめて平行移動する | `shift_fxy(z, f, x, y)` | `shiftFxy(z, f, x, y)` |
 | F 方向へ平行移動する | `shift_f(z, index)` | `shiftF(z, index)` |
 | X 方向へ平行移動する | `shift_x(z, index)` | `shiftX(z, index)` |
 | Y 方向へ平行移動する | `shift_y(z, index)` | `shiftY(z, index)` |

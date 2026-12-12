@@ -273,24 +273,23 @@ export class Query<
     }, this.async || other.async);
   }
 
-  /** ズームレベル `z` のインデックスで、F・X・Y 方向へそれぞれ `f`・`x`・`y` 個分だけ平行移動する。 */
-  public shiftFxy(z: number, f: number, x: number, y: number): Query<V, M> {
-    return this.chain((raw) => raw.shift(z, f, x, y));
+  private shift(axis: Axis, z: number, index: number): Query<V, M> {
+    return this.chain((raw) => raw.shift(axis, z, index));
   }
 
   /** ズームレベル `z` のインデックスで、F 方向へ `index` 個分だけ平行移動する。 */
   public shiftF(z: number, index: number): Query<V, M> {
-    return this.shiftFxy(z, index, 0, 0);
+    return this.shift(AXIS.f, z, index);
   }
 
   /** ズームレベル `z` のインデックスで、X 方向へ `index` 個分だけ平行移動する。 */
   public shiftX(z: number, index: number): Query<V, M> {
-    return this.shiftFxy(z, 0, index, 0);
+    return this.shift(AXIS.x, z, index);
   }
 
   /** ズームレベル `z` のインデックスで、Y 方向へ `index` 個分だけ平行移動する。 */
   public shiftY(z: number, index: number): Query<V, M> {
-    return this.shiftFxy(z, 0, 0, index);
+    return this.shift(AXIS.y, z, index);
   }
 
   /**
