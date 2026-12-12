@@ -13,13 +13,13 @@ use crate::map::SpatialIdMap;
 use crate::set::SpatialIdSet;
 use crate::value::{Failure, Local, Value};
 use futures_util::TryStreamExt;
+use futures_util::future::{AbortHandle, Abortable, Aborted};
 use js_sys::{Array, Float64Array, Function, RangeError, TypeError};
 use spatial_id::query::merge_policy::{
     Average, KeepExisting, Max, Min, Overwrite, SaturatingSub, Sum,
 };
 use spatial_id::query::{
-    CancellationToken, FalloffPattern, Query as Inner, QueryError, QueryOutput, ReadAsync,
-    ReadMode, ReadSync, SafeValue, Source,
+    FalloffPattern, Query as Inner, QueryOutput, ReadAsync, ReadMode, ReadSync, SafeValue, Source,
 };
 use spatial_id::{FlexId, RangeId, Side};
 use wasm_bindgen::prelude::*;
@@ -78,46 +78,33 @@ macro_rules! join_modes {
     };
 }
 
-/// `AbortSignal` の中断を [`CancellationToken`] に伝える。落とすとリスナーを外す。
-struct Abort {
-    token: CancellationToken,
-    listener: Option<(AbortSignal, Closure<dyn FnMut()>)>,
-}
+/// `AbortSignal` の abort のリスナー。落とすとリスナーを外す。
+struct Abort(AbortSignal, Closure<dyn FnMut()>);
 
 impl Abort {
-    fn new(signal: Option<AbortSignal>) -> Result<Self, JsValue> {
-        let token = CancellationToken::new();
+    /// `future` を待つ。`signal` が中断されたら `future` を drop し、`signal.reason` を返す。
+    async fn run<F: Future>(signal: Option<AbortSignal>, future: F) -> Result<F::Output, JsValue> {
         let Some(signal) = signal else {
-            return Ok(Self {
-                token,
-                listener: None,
-            });
+            return Ok(future.await);
         };
         if signal.aborted() {
-            token.cancel();
+            return Err(signal.reason());
         }
-        let cancel = token.clone();
-        let listener = Closure::<dyn FnMut()>::new(move || cancel.cancel());
+        let (handle, registration) = AbortHandle::new_pair();
+        let listener = Closure::<dyn FnMut()>::new(move || handle.abort());
         signal.add_event_listener_with_callback("abort", listener.as_ref().unchecked_ref())?;
-        Ok(Self {
-            token,
-            listener: Some((signal, listener)),
-        })
-    }
-
-    /// 中断で評価を打ち切ったときは、`AbortSignal.reason` を返す。
-    fn reason(&self, error: &spatial_id::Error) -> Option<JsValue> {
-        let (signal, _) = self.listener.as_ref()?;
-        matches!(error, spatial_id::Error::Query(QueryError::Cancelled)).then(|| signal.reason())
+        let abort = Abort(signal, listener);
+        Abortable::new(future, registration)
+            .await
+            .map_err(|Aborted| abort.0.reason())
     }
 }
 
 impl Drop for Abort {
     fn drop(&mut self) {
-        if let Some((signal, listener)) = &self.listener {
-            let _ = signal
-                .remove_event_listener_with_callback("abort", listener.as_ref().unchecked_ref());
-        }
+        let _ = self
+            .0
+            .remove_event_listener_with_callback("abort", self.1.as_ref().unchecked_ref());
     }
 }
 
@@ -331,12 +318,11 @@ impl Query {
         query: &'a Inner<V, M>,
         targets: Vec<RangeId>,
         overlapping: bool,
-        token: &CancellationToken,
     ) -> QueryOutput<'a, V, M> {
         if overlapping {
-            query.get_overlapping_cancellable(targets, token)
+            query.get_overlapping(targets)
         } else {
-            query.get_cancellable(targets, token)
+            query.get(targets)
         }
     }
 
@@ -346,22 +332,6 @@ impl Query {
             return Err(error);
         }
         result.map_err(|e| JsError::new(&e.to_string()).into())
-    }
-
-    /// [`finish`](Self::finish) と同じだが、中断で打ち切ったときは `AbortSignal.reason` を返す。
-    fn finish_abortable<T>(
-        &self,
-        result: Result<T, spatial_id::Error>,
-        abort: &Abort,
-    ) -> Result<T, JsValue> {
-        if let Some(error) = self.failure.take() {
-            return Err(error);
-        }
-        result.map_err(|e| {
-            abort
-                .reason(&e)
-                .unwrap_or_else(|| JsError::new(&e.to_string()).into())
-        })
     }
 
     fn transform_node<M: ReadMode>(
@@ -552,12 +522,7 @@ impl Query {
     pub fn get(mut self, targets: Option<Vec<f64>>, overlapping: bool) -> Result<Array, JsValue> {
         let node = self.single_sync()?;
         let q = self.to_js(node);
-        let output = Self::output(
-            &q,
-            Self::targets(targets)?,
-            overlapping,
-            &CancellationToken::never(),
-        );
+        let output = Self::output(&q, Self::targets(targets)?, overlapping);
         let result = output.flex_ids().collect::<Result<Vec<_>, _>>();
         Ok(encode_entries(self.finish(result)?.into_iter()))
     }
@@ -591,14 +556,17 @@ impl Query {
         signal: Option<AbortSignal>,
     ) -> Result<Array, JsValue> {
         let targets = Self::targets(targets)?;
-        let abort = Abort::new(signal)?;
-        let result = with_mode!(self.single()?, n => {
-            let q = self.to_js(n);
-            Self::output(&q, targets, overlapping, &abort.token)
-                .try_collect::<Vec<_>>()
-                .await
-        });
-        let entries = self.finish_abortable(result, &abort)?;
+        let entry = self.single()?;
+        let result = Abort::run(signal, async {
+            with_mode!(entry, n => {
+                let q = self.to_js(n);
+                Self::output(&q, targets, overlapping)
+                    .try_collect::<Vec<_>>()
+                    .await
+            })
+        })
+        .await?;
+        let entries = self.finish(result)?;
         Ok(encode_entries(entries.into_iter().flat_map(
             |(range, value): (RangeId, Value)| {
                 range
@@ -614,14 +582,17 @@ impl Query {
         mut self,
         signal: Option<AbortSignal>,
     ) -> Result<SpatialIdMap, JsValue> {
-        let abort = Abort::new(signal)?;
-        let result = with_mode!(self.single()?, n => {
-            let q = self.to_js(n);
-            Self::output(&q, vec![RangeId::WHOLE], false, &abort.token)
-                .try_collect()
-                .await
-        });
-        self.finish_abortable(result, &abort).map(SpatialIdMap)
+        let entry = self.single()?;
+        let result = Abort::run(signal, async {
+            with_mode!(entry, n => {
+                let q = self.to_js(n);
+                Self::output(&q, vec![RangeId::WHOLE], false)
+                    .try_collect()
+                    .await
+            })
+        })
+        .await?;
+        self.finish(result).map(SpatialIdMap)
     }
 
     #[wasm_bindgen(js_name = toSetAsync)]
@@ -629,21 +600,24 @@ impl Query {
         mut self,
         signal: Option<AbortSignal>,
     ) -> Result<SpatialIdSet, JsValue> {
-        let abort = Abort::new(signal)?;
-        let result = with_mode!(self.single()?, n => match n {
-            QueryNode::Js(q) => {
-                Self::output(&q, vec![RangeId::WHOLE], false, &abort.token)
-                    .map_ok(|(id, _)| id)
-                    .try_collect()
-                    .await
-            }
-            QueryNode::Int(q) => {
-                Self::output(&q, vec![RangeId::WHOLE], false, &abort.token)
-                    .map_ok(|(id, _)| id)
-                    .try_collect()
-                    .await
-            }
-        });
-        self.finish_abortable(result, &abort).map(SpatialIdSet)
+        let entry = self.single()?;
+        let result = Abort::run(signal, async {
+            with_mode!(entry, n => match n {
+                QueryNode::Js(q) => {
+                    Self::output(&q, vec![RangeId::WHOLE], false)
+                        .map_ok(|(id, _)| id)
+                        .try_collect()
+                        .await
+                }
+                QueryNode::Int(q) => {
+                    Self::output(&q, vec![RangeId::WHOLE], false)
+                        .map_ok(|(id, _)| id)
+                        .try_collect()
+                        .await
+                }
+            })
+        })
+        .await?;
+        self.finish(result).map(SpatialIdSet)
     }
 }
