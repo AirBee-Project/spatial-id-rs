@@ -48,20 +48,6 @@ impl<'a, V> QueryIter<'a, V> {
         Self(Box::new(iter))
     }
 
-    /// 要素ごとに独立な変換 `f` を、順序を保ったまま適用する。[`None`] を返した要素は取り除く。
-    pub(crate) fn filter_map_ordered<U: Send + 'a>(
-        self,
-        f: impl Fn(FlexId, V) -> Option<U> + Send + 'a,
-    ) -> QueryIter<'a, U>
-    where
-        V: Send + 'a,
-    {
-        QueryIter::new(self.filter_map(move |item| match item {
-            Ok((id, value)) => f(id, value).map(|u| Ok((id, u))),
-            Err(e) => Some(Err(e)),
-        }))
-    }
-
     /// 要素ごとに独立な変換 `f` を、順序を保ったまま適用する。`Ok(None)` を返した要素は取り除き、[`Err`] で打ち切る。
     pub(crate) fn try_filter_map_ordered<U: Send + 'a>(
         self,

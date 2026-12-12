@@ -1,4 +1,4 @@
-use alloc::string::{String, ToString};
+use alloc::string::ToString;
 
 use crate::{SingleId, Source, SpatialIdMap};
 
@@ -11,29 +11,6 @@ fn int_table() -> SpatialIdMap<i32> {
     t.insert(single_at_x(10), 1);
     t.insert(single_at_x(11), 15);
     t
-}
-
-/// `None` を返した要素は取り除かれ、残った要素の値は別の型へ写る。
-#[test]
-fn filter_map_drops_none_and_changes_the_type() {
-    let out: SpatialIdMap<String> = int_table()
-        .query()
-        .filter_map(|id, v: i32| {
-            (v > 10).then(|| format!("{}:{v}", id.single_ids().next().unwrap().x()))
-        })
-        .get(..)
-        .collect::<Result<crate::SpatialIdMap<_>, _>>()
-        .unwrap();
-
-    let rows: alloc::vec::Vec<(u32, String)> = out
-        .iter()
-        .flat_map(|(id, v)| {
-            let v = v.clone();
-            id.single_ids().map(move |s| (s.x(), v.clone()))
-        })
-        .collect();
-
-    assert_eq!(rows, alloc::vec![(11, "11:15".to_string())]);
 }
 
 /// `try_filter_map` は `Ok(None)` を除きつつ変換でき、`Err` で即座に評価を止める。
