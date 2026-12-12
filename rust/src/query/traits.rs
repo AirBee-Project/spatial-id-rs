@@ -145,9 +145,7 @@ impl<S: Source<Mode = ReadAsync>> DynSource<S::Value> for AsyncBox<S> {
 }
 
 /// 二項演算子の定義。
-pub(crate) trait BinaryOperator<V: SafeValue + 'static>:
-    Send + Sync + OperatorSerialize
-{
+pub(crate) trait BinaryOperator<V: SafeValue + 'static>: Send + Sync {
     /// パラメーターの事前検証
     fn validate(&self) -> Result<(), Error> {
         Ok(())
@@ -162,9 +160,7 @@ pub(crate) trait BinaryOperator<V: SafeValue + 'static>:
 }
 
 /// 単項演算子の定義。
-pub(crate) trait UnaryOperator<V: SafeValue + 'static>:
-    Send + Sync + OperatorSerialize
-{
+pub(crate) trait UnaryOperator<V: SafeValue + 'static>: Send + Sync {
     /// パラメーターの事前検証
     fn validate(&self) -> Result<(), Error>;
 
@@ -174,20 +170,3 @@ pub(crate) trait UnaryOperator<V: SafeValue + 'static>:
     /// 与えられた出力領域を計算するために必要な入力領域を `out` へ追加する。
     fn reverse_target(&self, output_target: RangeId, out: &mut Vec<RangeId>);
 }
-
-/// 演算子を JSON に書くための [`serde::Serialize`]。
-/// `Serialize` はトレイトオブジェクトにできないので、erased-serde で `dyn` の演算子にも実装する。
-/// 書き出せない演算子は、書き出そうとしたときにエラーを返す。
-#[cfg(feature = "unstable")]
-pub trait OperatorSerialize: erased_serde::Serialize {}
-#[cfg(feature = "unstable")]
-impl<T: erased_serde::Serialize + ?Sized> OperatorSerialize for T {}
-#[cfg(not(feature = "unstable"))]
-pub trait OperatorSerialize {}
-#[cfg(not(feature = "unstable"))]
-impl<T: ?Sized> OperatorSerialize for T {}
-
-#[cfg(feature = "unstable")]
-erased_serde::serialize_trait_object!(<V> UnaryOperator<V> where V: SafeValue + 'static);
-#[cfg(feature = "unstable")]
-erased_serde::serialize_trait_object!(<V> BinaryOperator<V> where V: SafeValue + 'static);

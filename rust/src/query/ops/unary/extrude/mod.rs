@@ -13,8 +13,7 @@ use crate::{
 };
 use alloc::vec::Vec;
 
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy)]
 pub enum ExtrudeAxis {
     F(i32, i32),
     X(u32, u32),
@@ -22,22 +21,10 @@ pub enum ExtrudeAxis {
 }
 
 /// 各 FlexId の対象軸の座標を無視し、指定範囲に引き延ばす演算子。
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(
-    tag = "op",
-    rename = "extrude",
-    deny_unknown_fields,
-    bound(
-        serialize = "P: crate::query::merge_policy::sealed::Named",
-        deserialize = "P: crate::query::merge_policy::sealed::Named"
-    )
-)]
 pub struct Extrude<P> {
-    #[serde(rename = "z", with = "crate::query::ops::json::zoom")]
     pub target_z: ZoomLevel,
     pub axis: ExtrudeAxis,
-    #[serde(with = "crate::query::ops::json::policy")]
-    policy: core::marker::PhantomData<fn() -> P>,
+    _marker: core::marker::PhantomData<fn() -> P>,
 }
 
 impl<P> Extrude<P> {
@@ -45,7 +32,7 @@ impl<P> Extrude<P> {
         Self {
             target_z,
             axis,
-            policy: core::marker::PhantomData,
+            _marker: core::marker::PhantomData,
         }
     }
 }

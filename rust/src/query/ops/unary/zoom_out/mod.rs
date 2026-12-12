@@ -12,31 +12,16 @@ use alloc::vec::Vec;
 use core::mem::replace;
 
 /// 指定されたズームレベルまで情報を落とす演算子。
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(
-    tag = "op",
-    rename = "zoomOut",
-    deny_unknown_fields,
-    bound(
-        serialize = "P: crate::query::merge_policy::sealed::Named",
-        deserialize = "P: crate::query::merge_policy::sealed::Named"
-    )
-)]
 pub struct ZoomOut<V, P> {
-    #[serde(rename = "z", with = "crate::query::ops::json::zoom")]
     pub target_z: ZoomLevel,
-    #[serde(with = "crate::query::ops::json::policy")]
-    policy: core::marker::PhantomData<fn() -> P>,
-    #[serde(skip)]
-    value: core::marker::PhantomData<fn() -> V>,
+    _marker: core::marker::PhantomData<fn() -> (V, P)>,
 }
 
 impl<V, P> ZoomOut<V, P> {
     pub fn new(target_z: ZoomLevel) -> Self {
         Self {
             target_z,
-            policy: core::marker::PhantomData,
-            value: core::marker::PhantomData,
+            _marker: core::marker::PhantomData,
         }
     }
 }
