@@ -43,6 +43,45 @@ mod cover_single_ids {
         insta::assert_debug_snapshot!(sorted_ids(&cylinder, 18));
     }
 
+    /// 高さが 0 またはほぼ 0 の円柱は円盤として扱われ、同じ向きの薄い円柱と同じ空間IDを返す
+    #[test]
+    fn flat_cylinder_matches_thin_cylinder() {
+        use crate::{CoverRangeIds, ZoomLevel};
+        use hashbrown::HashSet;
+
+        let start = Coordinate::new(35.681236, 139.767125, 10.5).unwrap();
+        let shift = |d_lon: f64, d_alt: f64| {
+            Coordinate::new(35.681236, 139.767125 + d_lon, 10.5 + d_alt).unwrap()
+        };
+        // (円盤とみなされる終点, 比較対象の薄い円柱の終点)
+        let cases = [
+            // 始点と終点が一致する場合は水平な円盤になる
+            (start, shift(0.0, 1e-3)),
+            // 鉛直方向にごくわずかにずれた場合も水平な円盤になる
+            (shift(0.0, 1e-9), shift(0.0, 1e-3)),
+            // 東西方向にごくわずかにずれた場合は、鉛直な円盤になる
+            (shift(5e-12, 0.0), shift(1e-9, 0.0)),
+        ];
+        for (flat_end, thin_end) in cases {
+            let flat = Cylinder::new(start, flat_end, 5.0).unwrap();
+            let thin = Cylinder::new(start, thin_end, 5.0).unwrap();
+            assert!(flat.is_flat() && !thin.is_flat());
+            for z in [18u8, 25] {
+                let expected: HashSet<_> = thin.cover_single_ids(z).unwrap().collect();
+                let single: HashSet<_> = flat.cover_single_ids(z).unwrap().collect();
+                let range: HashSet<_> = flat
+                    .cover_range_ids(z)
+                    .unwrap()
+                    .flat_map(|id| id.single_ids().collect::<Vec<_>>())
+                    .collect();
+                assert_eq!(single, expected, "z={z}, end={flat_end:?}");
+                assert_eq!(range, expected, "z={z}, end={flat_end:?}");
+                let surfaces = flat.rough_surfaces_with_z(ZoomLevel::new(z).unwrap());
+                assert_eq!(surfaces.count(), 1, "z={z}, end={flat_end:?}");
+            }
+        }
+    }
+
     /// cos, sinによる近似曲面の計算で、境界スレスレにある `SingleId` を拾うか拾わないかがOSの標準ライブラリ（libm等）の実装によって揺れるケース。
     #[ignore]
     #[test]
