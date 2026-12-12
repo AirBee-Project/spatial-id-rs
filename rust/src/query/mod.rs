@@ -16,8 +16,6 @@ pub use traits::{ReadAsync, ReadMode, ReadSync, SafeValue, Source, SyncSource};
 use crate::Error;
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-use alloc::vec;
-use alloc::vec::Vec;
 use core::marker::PhantomData;
 
 /// 空間IDのデータを組み合わせて変換するクエリ。
@@ -36,8 +34,8 @@ pub(crate) enum QueryNode<V: SafeValue + 'static> {
     /// 演算の起点
     Source(Arc<dyn DynSource<V>>),
 
-    /// 連続した単項演算子
-    Unary(Vec<Arc<dyn UnaryOperator<V>>>, Box<QueryNode<V>>),
+    /// 単項演算
+    Unary(Arc<dyn UnaryOperator<V>>, Box<QueryNode<V>>),
 
     /// 二項演算
     Binary(
@@ -61,16 +59,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     where
         O: UnaryOperator<V> + 'static,
     {
-        match self.0 {
-            QueryNode::Unary(mut ops, input) => {
-                ops.push(Arc::new(op));
-                Query::new(QueryNode::Unary(ops, input))
-            }
-            other => Query::new(QueryNode::Unary(
-                vec![Arc::new(op) as Arc<dyn UnaryOperator<V>>],
-                Box::new(other),
-            )),
-        }
+        Query::new(QueryNode::Unary(Arc::new(op), Box::new(self.0)))
     }
 
     /// `self` と `other` を二項演算 `op` で組み合わせる。どちらかがエラー状態なら、そのエラーを返す。
