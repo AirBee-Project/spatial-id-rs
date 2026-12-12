@@ -1,6 +1,6 @@
 {
   "name": "@airbee-project/spatial-id",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "description": "Spatial ID (Ouranos 4D spatio-temporal ID) types, collections, geometry conversions, and queries",
   "license": "BSD-3-Clause-Clear",
   "repository": {
