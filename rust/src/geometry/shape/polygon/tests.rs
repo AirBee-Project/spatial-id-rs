@@ -49,6 +49,25 @@ mod cover_single_ids {
         insta::assert_debug_snapshot!(sorted_ids(&polygon, 18));
     }
 
+    /// 全頂点が同じ空間IDに収まる小さな多角形は、その空間IDを1つだけ返す
+    #[test]
+    fn polygon_in_same_voxel_returns_single_id() {
+        use crate::Point;
+
+        let p0 = Coordinate::new(35.681_236_2, 139.767_125_2, 10.5).unwrap();
+        let p1 = Coordinate::new(35.681_236_2, 139.767_125_4, 10.5).unwrap();
+        let p2 = Coordinate::new(35.681_236_4, 139.767_125_4, 10.5).unwrap();
+        let p3 = Coordinate::new(35.681_236_4, 139.767_125_2, 10.5).unwrap();
+        for z in [0u8, 10, 20, 25] {
+            let expected = [p0.single_id(z).unwrap()];
+            for vertices in [vec![p0, p1, p3], vec![p0, p1, p2, p3]] {
+                let polygon = Polygon::new(vertices.clone()).unwrap();
+                let ids: Vec<_> = polygon.cover_single_ids(z).unwrap().collect();
+                assert_eq!(ids, expected, "z={z}, vertices={vertices:?}");
+            }
+        }
+    }
+
     #[test]
     fn polygon_new_epsilon() {
         use crate::Epsilon;
