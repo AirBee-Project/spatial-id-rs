@@ -1,5 +1,5 @@
 use super::{Extrude, ExtrudeAxis};
-use crate::query::Node;
+use crate::query::QueryNode;
 use crate::query::{ReadMode, SafeValue};
 use crate::{
     ZoomLevel,
@@ -11,12 +11,12 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     where
         P: MergePolicy<V> + Send + Sync,
     {
-        if matches!(self.0, Node::Error(_)) {
+        if matches!(self.0, QueryNode::Error(_)) {
             return self;
         }
         match ZoomLevel::new(z.into()) {
             Ok(zl) => self.wrap_unary(Extrude::<P>::new(zl, axis)),
-            Err(e) => Query::new(Node::Error(e)),
+            Err(e) => Query::new(QueryNode::Error(e)),
         }
     }
 

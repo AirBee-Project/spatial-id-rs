@@ -1,6 +1,6 @@
 use crate::query::cancellation::CancellationToken;
 use crate::query::query_iter::{BoxFuture, QueryIter};
-use crate::query::{Node, ReadMode, ReadSync, SafeValue};
+use crate::query::{QueryNode, ReadMode, ReadSync, SafeValue};
 use crate::{Error, FlexId, RangeId, SingleId, SpatialIdSet};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -31,7 +31,7 @@ use futures_util::{FutureExt, Stream};
 /// 返す要素は互いに素である。全体を評価したときと [`Query::get_overlapping`](crate::query::Query::get_overlapping) の結果は FlexId の Z-order 列になるが、
 /// [`Query::get`](crate::query::Query::get) で `targets` に切り取った結果は、`targets` の形によって順序が前後することがある。
 pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
-    query: &'a Node<V>,
+    query: &'a QueryNode<V>,
     targets: Vec<RangeId>,
     // 全体を評価するときは、範囲との交差も切り取りも要らない
     whole: bool,
@@ -50,7 +50,7 @@ pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
 
 impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
     pub(super) fn new(
-        query: &'a Node<V>,
+        query: &'a QueryNode<V>,
         targets: Vec<RangeId>,
         token: &CancellationToken,
         clip: bool,

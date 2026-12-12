@@ -3,7 +3,7 @@
 //! 読み出しはすべて Promise を返す。開いたコレクションは `Arc` で持ち、読み出し中の Promise と共有する。
 
 use crate::codec::{Encode, decode, decode_intervals, encode_entries, encode_ids, to_js_error};
-use crate::query::Node;
+use crate::query::QueryNode;
 use crate::value::{Failure, Value};
 use futures_util::future::{FutureExt, LocalBoxFuture};
 use js_sys::{Array, Float64Array, Promise, RangeError, TypeError};
@@ -22,7 +22,7 @@ trait Primitive: http::DiskValue + SafeValue + Sized + 'static {
     fn into_value(self) -> Result<Value, JsValue>;
 
     /// 値を JS の Query の値の型に直す。整数は数値の演算に使えるよう `i64` で持つ。
-    fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> Node<ReadAsync>;
+    fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> QueryNode<ReadAsync>;
 
     /// `[ID の数値列, 値の配列]` を返す。
     fn encode_entries(
@@ -45,9 +45,9 @@ macro_rules! integer_primitive {
                     .ok_or_else(|| RangeError::new("a value exceeds the safe integer range").into())
             }
 
-            fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> Node<ReadAsync> {
+            fn into_node(query: Inner<Self, ReadAsync>, failure: &Failure) -> QueryNode<ReadAsync> {
                 let failure = failure.clone();
-                Node::Int(query.try_filter_map(move |_, v: $t| {
+                QueryNode::Int(query.try_filter_map(move |_, v: $t| {
                     i64::try_from(v).map(Some).map_err(|_| {
                         failure.fail(RangeError::new("a query value exceeds the safe integer range").into())
                     })
@@ -64,8 +64,8 @@ impl Primitive for () {
         Ok(Value::Empty)
     }
 
-    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> Node<ReadAsync> {
-        Node::Js(query.map_values(|()| Value::Empty))
+    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> QueryNode<ReadAsync> {
+        QueryNode::Js(query.map_values(|()| Value::Empty))
     }
 }
 
@@ -74,8 +74,8 @@ impl Primitive for bool {
         Ok(Value::Bool(self))
     }
 
-    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> Node<ReadAsync> {
-        Node::Js(query.map_values(Value::Bool))
+    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> QueryNode<ReadAsync> {
+        QueryNode::Js(query.map_values(Value::Bool))
     }
 }
 
@@ -84,8 +84,8 @@ impl Primitive for String {
         Ok(Value::String(Arc::from(self)))
     }
 
-    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> Node<ReadAsync> {
-        Node::Js(query.map_values(|s| Value::String(Arc::from(s))))
+    fn into_node(query: Inner<Self, ReadAsync>, _: &Failure) -> QueryNode<ReadAsync> {
+        QueryNode::Js(query.map_values(|s| Value::String(Arc::from(s))))
     }
 }
 
@@ -125,7 +125,7 @@ trait RemoteMap {
 
     fn is_empty(&self) -> bool;
 
-    fn node(self: Arc<Self>, failure: &Failure) -> Node<ReadAsync>;
+    fn node(self: Arc<Self>, failure: &Failure) -> QueryNode<ReadAsync>;
 }
 
 impl<V: Primitive> RemoteMap for http::SpatialIdMap<V> {
@@ -174,7 +174,7 @@ impl<V: Primitive> RemoteMap for http::SpatialIdMap<V> {
         http::SpatialIdMap::is_empty(self)
     }
 
-    fn node(self: Arc<Self>, failure: &Failure) -> Node<ReadAsync> {
+    fn node(self: Arc<Self>, failure: &Failure) -> QueryNode<ReadAsync> {
         V::into_node(Shared(self).query(), failure)
     }
 }
@@ -184,7 +184,7 @@ impl<V: Primitive> RemoteMap for http::SpatialIdMap<V> {
 pub struct HttpSpatialIdMap(Arc<dyn RemoteMap>);
 
 impl HttpSpatialIdMap {
-    pub(crate) fn node(&self, failure: &Failure) -> Node<ReadAsync> {
+    pub(crate) fn node(&self, failure: &Failure) -> QueryNode<ReadAsync> {
         self.0.clone().node(failure)
     }
 

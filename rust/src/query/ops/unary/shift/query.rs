@@ -1,15 +1,15 @@
 use super::Shift;
-use crate::query::{Node, Query};
+use crate::query::{Query, QueryNode};
 use crate::query::{ReadMode, SafeValue};
 
 impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     fn shift<Z: Into<u8>>(self, z: Z, f: i32, x: i32, y: i32) -> Self {
-        if matches!(self.0, Node::Error(_)) {
+        if matches!(self.0, QueryNode::Error(_)) {
             return self;
         }
         match Shift::new(z, f, x, y) {
             Ok(op) => self.wrap_unary(op),
-            Err(e) => Query::new(Node::Error(e)),
+            Err(e) => Query::new(QueryNode::Error(e)),
         }
     }
 
