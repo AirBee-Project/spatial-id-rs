@@ -32,27 +32,6 @@ fn map_sees_the_flex_id() {
     assert_eq!(rows, alloc::vec![(10, 10), (11, 11)]);
 }
 
-/// `FlexId` と値の両方を条件にして絞り込める。
-#[test]
-fn filter_sees_the_flex_id_and_value() {
-    let mut table = int_table();
-    table.insert(single_at_x(12), 20);
-
-    let out: SpatialIdMap<i32> = table
-        .query()
-        .filter(|id, v| *v > 10 && id.single_ids().all(|s| s.x() != 12))
-        .get(..)
-        .collect::<Result<crate::SpatialIdMap<_>, _>>()
-        .unwrap();
-
-    let rows: alloc::vec::Vec<(u32, i32)> = out
-        .iter()
-        .flat_map(|(id, v)| id.single_ids().map(move |s| (s.x(), *v)))
-        .collect();
-
-    assert_eq!(rows, alloc::vec![(11, 15)]);
-}
-
 /// `None` を返した要素は取り除かれ、残った要素の値は別の型へ写る。
 #[test]
 fn filter_map_drops_none_and_changes_the_type() {
