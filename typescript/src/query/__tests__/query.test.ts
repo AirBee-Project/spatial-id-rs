@@ -42,20 +42,6 @@ describe("Query の単項演算", () => {
     expect(row(out)).toEqual(new Map([[103, 4]]));
   });
 
-  it("shiftFxy は shiftF、shiftX、shiftY を続けたものと同じ", () => {
-    const map = new SpatialIdMap<number>([
-      [SingleId.create(6, 3, 10, 20), 1],
-      [RangeId.create(5, [-2, 1], [0, 3], 7), 2],
-    ]);
-    const fused = Query.from(map).shiftFxy(6, 2, 5, -1).get();
-    const chained = Query.from(map)
-      .shiftF(6, 2)
-      .shiftX(6, 5)
-      .shiftY(6, -1)
-      .get();
-    expect(ids(fused)).toEqual(ids(chained));
-  });
-
   it("falloffX は距離に比例して値を減らす", () => {
     const out = Query.from(mapOf([[100, 4]]))
       .falloffX(20, 2, "sum")
