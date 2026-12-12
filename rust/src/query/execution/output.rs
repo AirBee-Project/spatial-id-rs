@@ -1,4 +1,3 @@
-use crate::query::cancellation::CancellationToken;
 use crate::query::query_iter::{BoxFuture, QueryIter};
 use crate::query::{QueryNode, ReadMode, ReadSync, SafeValue};
 use crate::{Error, FlexId, RangeId, SingleId, SpatialIdSet};
@@ -40,7 +39,6 @@ pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
     clipper: Option<SpatialIdSet>,
     // 切り取った断片を、返す順の逆に積んでおく
     pending: Vec<(FlexId, V)>,
-    token: CancellationToken,
     stream: Option<QueryIter<'a, V>>,
     // Stream として読むときの、評価を始めている途中の Future
     starting: Option<BoxFuture<'a, Result<QueryIter<'a, V>, Error>>>,
@@ -49,12 +47,7 @@ pub struct QueryOutput<'a, V: SafeValue + 'static, M: ReadMode = ReadSync> {
 }
 
 impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
-    pub(super) fn new(
-        query: &'a QueryNode<V>,
-        targets: Vec<RangeId>,
-        token: &CancellationToken,
-        clip: bool,
-    ) -> Self {
+    pub(super) fn new(query: &'a QueryNode<V>, targets: Vec<RangeId>, clip: bool) -> Self {
         Self {
             query,
             whole: targets == [RangeId::WHOLE],
@@ -62,7 +55,6 @@ impl<'a, V: SafeValue + 'static, M: ReadMode> QueryOutput<'a, V, M> {
             clip,
             clipper: None,
             pending: Vec::new(),
-            token: token.clone(),
             stream: None,
             starting: None,
             finished: false,
@@ -111,7 +103,7 @@ impl<'a, V: SafeValue + 'static> QueryOutput<'a, V> {
 
     fn start(&mut self) -> Result<QueryIter<'a, V>, Error> {
         self.prepare()?;
-        self.query.stream_within(self.targets.clone(), &self.token)
+        self.query.stream_within(self.targets.clone())
     }
 }
 
@@ -140,10 +132,9 @@ impl<V: SafeValue + 'static, M: ReadMode> Stream for QueryOutput<'_, V, M> {
             let starting = match this.starting.as_mut() {
                 Some(starting) => starting,
                 None => match this.prepare() {
-                    Ok(()) => this.starting.insert(
-                        this.query
-                            .stream_within_async(this.targets.clone(), this.token.clone()),
-                    ),
+                    Ok(()) => this
+                        .starting
+                        .insert(this.query.stream_within_async(this.targets.clone())),
                     Err(e) => {
                         this.finished = true;
                         return Poll::Ready(Some(Err(e)));

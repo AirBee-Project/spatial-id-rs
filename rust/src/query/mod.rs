@@ -1,6 +1,5 @@
 //! [`SpatialIdMap`](crate::collection::mem::SpatialIdMap) などのデータを組み合わせて変換する [`Query`]。
 
-mod cancellation;
 mod execution;
 pub mod merge_policy;
 pub(crate) mod ops;
@@ -8,7 +7,6 @@ mod query_iter;
 mod traits;
 
 pub use crate::error::QueryError;
-pub use cancellation::CancellationToken;
 pub use execution::{IntoTargets, QueryOutput};
 pub use ops::unary::falloff::FalloffPattern;
 pub use query_iter::{QueryIter, QueryStream};

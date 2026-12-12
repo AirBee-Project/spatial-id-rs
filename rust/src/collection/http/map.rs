@@ -1,7 +1,7 @@
 use super::set::SpatialIdSet;
 use super::tree::RemoteTree;
 use crate::collection::{SpatialIdIter, format::DiskValue};
-use crate::query::{CancellationToken, QueryStream, ReadAsync, SafeValue, Source};
+use crate::query::{QueryStream, ReadAsync, SafeValue, Source};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, SpatialId, ZoomLevel};
 use alloc::vec;
 use core::iter::FusedIterator;
@@ -102,11 +102,7 @@ impl<V: DiskValue + SafeValue + 'static> Source for SpatialIdMap<V> {
     type Value = V;
     type Mode = ReadAsync;
 
-    fn read_async<'a>(
-        &'a self,
-        targets: &'a [RangeId],
-        token: &'a CancellationToken,
-    ) -> QueryStream<'a, V> {
-        self.inner.read_async(targets, token)
+    fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, V> {
+        self.inner.read_async(targets)
     }
 }

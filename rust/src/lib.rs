@@ -70,8 +70,7 @@ pub(crate) use id::relative_flex_id::RelativeFlexId;
 pub(crate) use id::*;
 #[allow(unused_imports)]
 pub(crate) use query::{
-    CancellationToken, IntoTargets, Query, QueryOutput, SafeValue, Source, merge_policy,
-    merge_policy::MergePolicy,
+    IntoTargets, Query, QueryOutput, SafeValue, Source, merge_policy, merge_policy::MergePolicy,
 };
 #[allow(unused_imports)]
 pub(crate) use time::{AllowedIntervals, Interval};

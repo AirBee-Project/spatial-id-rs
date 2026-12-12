@@ -8,9 +8,7 @@ use crate::value::{Failure, Value};
 use futures_util::future::{FutureExt, LocalBoxFuture};
 use js_sys::{Array, Float64Array, Promise, RangeError, TypeError};
 use spatial_id::collection::{SpatialIdIter, http};
-use spatial_id::query::{
-    CancellationToken, Query as Inner, QueryStream, ReadAsync, SafeValue, Source,
-};
+use spatial_id::query::{Query as Inner, QueryStream, ReadAsync, SafeValue, Source};
 use spatial_id::time::AllowedIntervals;
 use spatial_id::{FlexId, RangeId};
 use std::sync::Arc;
@@ -96,12 +94,8 @@ impl<S: Source> Source for Shared<S> {
     type Value = S::Value;
     type Mode = S::Mode;
 
-    fn read_async<'a>(
-        &'a self,
-        targets: &'a [RangeId],
-        token: &'a CancellationToken,
-    ) -> QueryStream<'a, S::Value> {
-        self.0.read_async(targets, token)
+    fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, S::Value> {
+        self.0.read_async(targets)
     }
 }
 
