@@ -13,25 +13,6 @@ fn int_table() -> SpatialIdMap<i32> {
     t
 }
 
-/// `FlexId` を見て値を決められる。
-#[test]
-fn map_sees_the_flex_id() {
-    let out: SpatialIdMap<u32> = int_table()
-        .query()
-        .map(|id, _| id.single_ids().next().unwrap().x())
-        .get(..)
-        .collect::<Result<crate::SpatialIdMap<_>, _>>()
-        .unwrap();
-
-    let mut rows: alloc::vec::Vec<(u32, u32)> = out
-        .iter()
-        .flat_map(|(id, v)| id.single_ids().map(move |s| (s.x(), *v)))
-        .collect();
-    rows.sort_by_key(|(x, _)| *x);
-
-    assert_eq!(rows, alloc::vec![(10, 10), (11, 11)]);
-}
-
 /// `None` を返した要素は取り除かれ、残った要素の値は別の型へ写る。
 #[test]
 fn filter_map_drops_none_and_changes_the_type() {

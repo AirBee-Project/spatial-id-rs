@@ -30,13 +30,4 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
         let source = TryFilterMap::new(self.0, move |id, value| f(id, value).map_err(Into::into));
         Query::new(QueryNode::Source(Arc::new(source)))
     }
-
-    /// 各要素の [`FlexId`] と値を `f` で写す。[`FlexId`] の扱いは [`filter_map`](Self::filter_map) と同じ。
-    pub fn map<U, F>(self, f: F) -> Query<U, M>
-    where
-        U: SafeValue + 'static,
-        F: Fn(FlexId, V) -> U + Send + Sync + 'static,
-    {
-        self.filter_map(move |id, value| Some(f(id, value)))
-    }
 }
