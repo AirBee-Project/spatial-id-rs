@@ -10,47 +10,6 @@ use crate::{Error, FlexId, RangeId};
 use alloc::boxed::Box;
 use futures_util::{TryFutureExt, TryStreamExt, stream};
 
-/// `inner` の各 `(FlexId, V)` を `f` で写し、`None` を返した要素を取り除く。
-pub(crate) struct FilterMap<V: SafeValue + 'static, U, F> {
-    inner: QueryNode<V>,
-    f: F,
-    _marker: core::marker::PhantomData<fn() -> U>,
-}
-
-impl<V: SafeValue + 'static, U, F> FilterMap<V, U, F> {
-    pub(crate) fn new(inner: QueryNode<V>, f: F) -> Self {
-        Self {
-            inner,
-            f,
-            _marker: core::marker::PhantomData,
-        }
-    }
-}
-
-impl<V, U, F> DynSource<U> for FilterMap<V, U, F>
-where
-    V: SafeValue + 'static,
-    U: SafeValue + 'static,
-    F: Fn(FlexId, V) -> Option<U> + Send + Sync + 'static,
-{
-    fn validate(&self) -> Result<(), Error> {
-        self.inner.validate()
-    }
-
-    fn read<'a>(&'a self, targets: &[RangeId]) -> Result<QueryIter<'a, U>, Error> {
-        Ok(self
-            .inner
-            .stream_within(targets.to_vec())?
-            .filter_map_ordered(&self.f))
-    }
-
-    fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, U> {
-        let input = self.inner.stream_within_async(targets.to_vec());
-        let mapped = input.map_ok(|input| stream::iter(input.filter_map_ordered(&self.f)));
-        Box::pin(stream::once(mapped).try_flatten())
-    }
-}
-
 /// `inner` の各 `(FlexId, V)` を `f` で写し、`Ok(None)` を返した要素を取り除き、[`Err`] で打ち切る。
 pub(crate) struct TryFilterMap<V: SafeValue + 'static, U, F> {
     inner: QueryNode<V>,

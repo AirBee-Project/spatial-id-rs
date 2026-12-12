@@ -1,3 +1,4 @@
+use crate::Error;
 use crate::query::Query;
 use crate::query::{ReadMode, SafeValue};
 
@@ -8,6 +9,6 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
         U: SafeValue + 'static,
         F: Fn(V) -> U + Send + Sync + 'static,
     {
-        self.filter_map(move |_, value| Some(f(value)))
+        self.try_filter_map(move |_, value| Ok::<_, Error>(Some(f(value))))
     }
 }
