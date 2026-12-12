@@ -42,7 +42,7 @@
 
 | 働き | Rust | TypeScript |
 |---|---|---|
-| ID と値で絞り込む | `filter(f)` | `filter(f)` |
+| ID と値で絞り込む | — | `filter(f)` |
 | 値で絞り込む | `filter_values(f)` | `filterValues(f)` |
 | ID と値から値を写す | `map(f)` | `map(f)` |
 | 値を写す | `map_values(f)` | `mapValues(f)` |
