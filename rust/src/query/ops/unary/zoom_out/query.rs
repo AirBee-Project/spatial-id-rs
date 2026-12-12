@@ -1,7 +1,7 @@
 use super::ZoomOut;
 use crate::ZoomLevel;
 use crate::query::merge_policy::MergePolicy;
-use crate::query::{Node, Query};
+use crate::query::{Query, QueryNode};
 use crate::query::{ReadMode, SafeValue};
 
 impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
@@ -12,7 +12,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// ![zoom_out_fxy の入力と出力][query_zoom_out]
     #[doc = doc_image!("query_zoom_out", "rust/docs/images/query_zoom_out.jpg")]
     pub fn zoom_out_fxy<P: MergePolicy<V>, Z: Into<u8>>(self, target_z: Z, _policy: P) -> Self {
-        if matches!(self.0, Node::Error(_)) {
+        if matches!(self.0, QueryNode::Error(_)) {
             return self;
         }
         match ZoomLevel::new(target_z.into()) {
@@ -20,7 +20,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
                 let op = ZoomOut::<V, P>::new(v);
                 self.wrap_unary(op)
             }
-            Err(e) => Query::new(Node::Error(e)),
+            Err(e) => Query::new(QueryNode::Error(e)),
         }
     }
 }

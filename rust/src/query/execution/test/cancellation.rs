@@ -1,7 +1,7 @@
 use alloc::vec;
 
 use crate::query::traits::UnaryOperator;
-use crate::query::{Node, SyncSource};
+use crate::query::{QueryNode, SyncSource};
 use crate::{CancellationToken, Error, QueryError, RangeId, SingleId, Source, SpatialIdMap};
 
 #[test]
@@ -80,7 +80,7 @@ fn run_unary_chain_checks_cancellation_between_ops() {
     let token = CancellationToken::new();
     token.cancel();
 
-    let res = Node::run_unary_chain(&ops, stream, &token);
+    let res = QueryNode::run_unary_chain(&ops, stream, &token);
     assert_eq!(res.err(), Some(Error::Query(QueryError::Cancelled)));
 }
 

@@ -2,7 +2,7 @@ use super::Query;
 use super::query_iter::{BoxFuture, QueryIter};
 use super::traits::UnaryOperator;
 use crate::query::cancellation::CancellationToken;
-use crate::query::{Node, ReadMode, SafeValue};
+use crate::query::{QueryNode, ReadMode, SafeValue};
 use crate::{Error, QueryError, RangeId};
 use alloc::boxed::Box;
 use alloc::sync::Arc;
@@ -25,23 +25,23 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     }
 }
 
-impl<V: SafeValue + 'static> Node<V> {
+impl<V: SafeValue + 'static> QueryNode<V> {
     fn validate(&self) -> Result<(), Error> {
         match self {
-            Node::Source(_) => Ok(()),
-            Node::Unary(ops, input) => {
+            QueryNode::Source(_) => Ok(()),
+            QueryNode::Unary(ops, input) => {
                 input.validate()?;
                 for op in ops {
                     op.validate()?;
                 }
                 Ok(())
             }
-            Node::Binary(op, lhs, rhs) => {
+            QueryNode::Binary(op, lhs, rhs) => {
                 lhs.validate()?;
                 rhs.validate()?;
                 op.validate()
             }
-            Node::Error(e) => Err(e.clone()),
+            QueryNode::Error(e) => Err(e.clone()),
         }
     }
 }
@@ -328,7 +328,7 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     }
 }
 
-impl<V: SafeValue + 'static> Node<V> {
+impl<V: SafeValue + 'static> QueryNode<V> {
     /// 検証を行わずに、出力領域 `bounds` を得るのに必要な部分だけを評価した列を返す。
     ///
     /// `token` がキャンセルされると、AST を辿る途中か列を読む途中で [`QueryError::Cancelled`] を返す。
@@ -345,14 +345,14 @@ impl<V: SafeValue + 'static> Node<V> {
         }
 
         match self {
-            Node::Source(s) => {
+            QueryNode::Source(s) => {
                 let stream = s.read(&bounds, token)?;
                 if token.is_never() {
                     return Ok(stream);
                 }
                 Ok(QueryIter::new(stream.map(token.checker())))
             }
-            Node::Unary(ops, input) => {
+            QueryNode::Unary(ops, input) => {
                 let req = Self::input_bounds(ops, bounds);
                 if req.is_empty() {
                     return Ok(QueryIter::new(core::iter::empty()));
@@ -360,7 +360,7 @@ impl<V: SafeValue + 'static> Node<V> {
                 let input_stream = input.stream_within(req, token)?;
                 Self::run_unary_chain(ops, input_stream, token)
             }
-            Node::Binary(op, lhs, rhs) => {
+            QueryNode::Binary(op, lhs, rhs) => {
                 let lhs_bounds = bounds.clone();
                 // wasm32 では非 Send な JS コールバックを呼び出し元スレッドに留めるため、別スレッドへ分岐しない。
                 #[cfg(all(feature = "rayon", not(target_arch = "wasm32")))]
@@ -375,7 +375,7 @@ impl<V: SafeValue + 'static> Node<V> {
                 );
                 op.run(l?, r?)
             }
-            Node::Error(e) => Err(e.clone()),
+            QueryNode::Error(e) => Err(e.clone()),
         }
     }
 
@@ -396,7 +396,7 @@ impl<V: SafeValue + 'static> Node<V> {
             }
 
             match self {
-                Node::Source(s) => {
+                QueryNode::Source(s) => {
                     let mut stream = s.read_async(&bounds, &token);
                     if !token.is_never() {
                         stream = Box::pin(stream.map(token.checker()));
@@ -412,7 +412,7 @@ impl<V: SafeValue + 'static> Node<V> {
                     }
                     Ok(QueryIter::new(items.into_iter()))
                 }
-                Node::Unary(ops, input) => {
+                QueryNode::Unary(ops, input) => {
                     let req = Self::input_bounds(ops, bounds);
                     if req.is_empty() {
                         return Ok(QueryIter::new(core::iter::empty()));
@@ -420,7 +420,7 @@ impl<V: SafeValue + 'static> Node<V> {
                     let input_stream = input.stream_within_async(req, token.clone()).await?;
                     Self::run_unary_chain(ops, input_stream, &token)
                 }
-                Node::Binary(op, lhs, rhs) => {
+                QueryNode::Binary(op, lhs, rhs) => {
                     // 片方が失敗したら、もう片方は drop して読むのを止める
                     let (l, r) = future::try_join(
                         lhs.stream_within_async(bounds.clone(), token.clone()),
@@ -429,7 +429,7 @@ impl<V: SafeValue + 'static> Node<V> {
                     .await?;
                     op.run(l, r)
                 }
-                Node::Error(e) => Err(e.clone()),
+                QueryNode::Error(e) => Err(e.clone()),
             }
         })
     }
