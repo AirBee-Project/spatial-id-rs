@@ -255,9 +255,8 @@ impl crate::Source for FailingSource {
     fn read_async<'a>(
         &'a self,
         targets: &'a [crate::RangeId],
-        token: &'a crate::CancellationToken,
     ) -> crate::query::QueryStream<'a, u32> {
-        let items = crate::query::SyncSource::read(self, targets, token).unwrap();
+        let items = crate::query::SyncSource::read(self, targets).unwrap();
         alloc::boxed::Box::pin(futures_util::stream::iter(items))
     }
 }
@@ -266,7 +265,6 @@ impl crate::query::SyncSource for FailingSource {
     fn read<'a>(
         &'a self,
         _targets: &[crate::RangeId],
-        _token: &crate::CancellationToken,
     ) -> Result<crate::query::query_iter::QueryIter<'a, u32>, crate::Error> {
         let items = [
             Ok((FlexId::new(2, 0, 2, 0, 2, 0).unwrap(), 1)),

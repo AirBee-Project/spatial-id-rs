@@ -62,7 +62,7 @@ for (id, v) in part.flat_single_ids(None) {
 (20/9/931390/412900, 80),
 ```
 
-評価は結果を読み出すときに始まり、読んだ分だけ進む。途中で止めたいときは [`get_cancellable`](crate::query::Query::get_cancellable) を使う。
+評価は結果を読み出すときに始まり、読んだ分だけ進む。途中で止めたいときは読むのをやめる。[`Stream`](futures_util::Stream) として読んでいるときは drop する。
 
 # 単項演算
 

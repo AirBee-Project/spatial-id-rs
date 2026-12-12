@@ -1,4 +1,3 @@
-pub(crate) mod cancellation;
 pub(crate) mod get;
 
 use crate::{SingleId, Source, SpatialIdMap};

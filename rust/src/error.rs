@@ -63,9 +63,6 @@ pub enum QueryError {
 
     /// [`Query::try_filter_map`](crate::query::Query::try_filter_map) などの変換処理で発生したエラー。
     Transform(String),
-
-    /// [`CancellationToken`](crate::CancellationToken) によりキャンセルされた。
-    Cancelled,
 }
 
 /// Geometry 関連で発生するエラー。
@@ -237,7 +234,6 @@ impl fmt::Display for QueryError {
             QueryError::InvalidParameter(what) => write!(f, "invalid query parameter: {what}"),
             QueryError::SourceRead(msg) => write!(f, "source read failed: {msg}"),
             QueryError::Transform(msg) => write!(f, "query transform failed: {msg}"),
-            QueryError::Cancelled => write!(f, "query execution was cancelled"),
         }
     }
 }

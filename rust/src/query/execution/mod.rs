@@ -1,9 +1,8 @@
 use super::Query;
 use super::query_iter::{BoxFuture, QueryIter};
 use super::traits::UnaryOperator;
-use crate::query::cancellation::CancellationToken;
 use crate::query::{QueryNode, ReadMode, SafeValue};
-use crate::{Error, QueryError, RangeId};
+use crate::{Error, RangeId};
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -244,35 +243,9 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// # Ok::<(), spatial_id::Error>(())
     /// ```
     ///
-    /// 評価を途中で打ち切りたいときは [`get_cancellable`](Self::get_cancellable) を使う。
+    /// 評価を途中で打ち切るには、読むのをやめるか、[`Stream`](futures_util::Stream) として読んでいるなら drop する。
     pub fn get(&self, targets: impl IntoTargets) -> QueryOutput<'_, V, M> {
-        self.get_cancellable(targets, &CancellationToken::never())
-    }
-
-    /// [`get`](Self::get) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
-    ///
-    /// ```
-    /// # use spatial_id::Error;
-    /// # use spatial_id::query::QueryError;
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::{CancellationToken, Source};
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let token = CancellationToken::new();
-    /// token.cancel(); // 別のスレッドなどから呼ぶ
-    ///
-    /// let result = table
-    ///     .query()
-    ///     .filter_values(|v| (10..20).contains(v))
-    ///     .get_cancellable(.., &token)
-    ///     .collect::<Result<SpatialIdMap<_>, _>>();
-    /// assert_eq!(result, Err(Error::Query(QueryError::Cancelled)));
-    /// ```
-    pub fn get_cancellable(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-    ) -> QueryOutput<'_, V, M> {
-        self.evaluate(targets, token, true)
+        QueryOutput::new(&self.0, targets.into_targets(), true)
     }
 
     /// [`get`](Self::get) と同じく評価するが、返す要素を `targets` で切り取らない。
@@ -292,87 +265,40 @@ impl<V: SafeValue + 'static, M: ReadMode> Query<V, M> {
     /// # Ok::<(), spatial_id::Error>(())
     /// ```
     pub fn get_overlapping(&self, targets: impl IntoTargets) -> QueryOutput<'_, V, M> {
-        self.evaluate(targets, &CancellationToken::never(), false)
-    }
-
-    /// [`get_overlapping`](Self::get_overlapping) と同じく評価する。`token` がキャンセルされると、評価の途中で気づき次第 [`QueryError::Cancelled`] を返す。
-    ///
-    /// ```
-    /// # use spatial_id::collection::mem::SpatialIdMap;
-    /// # use spatial_id::query::{CancellationToken, Source};
-    /// # use spatial_id::SingleId;
-    /// # let table = SpatialIdMap::<u32>::new();
-    /// let token = CancellationToken::new();
-    /// let result = table
-    ///     .query()
-    ///     .filter_values(|v| (10..20).contains(v))
-    ///     .get_overlapping_cancellable(SingleId::new(20, 0, 100, 0)?, &token)
-    ///     .collect::<Result<SpatialIdMap<_>, _>>()?;
-    /// # Ok::<(), spatial_id::Error>(())
-    /// ```
-    pub fn get_overlapping_cancellable(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-    ) -> QueryOutput<'_, V, M> {
-        self.evaluate(targets, token, false)
-    }
-
-    fn evaluate(
-        &self,
-        targets: impl IntoTargets,
-        token: &CancellationToken,
-        clip: bool,
-    ) -> QueryOutput<'_, V, M> {
-        QueryOutput::new(&self.0, targets.into_targets(), token, clip)
+        QueryOutput::new(&self.0, targets.into_targets(), false)
     }
 }
 
 impl<V: SafeValue + 'static> QueryNode<V> {
     /// 検証を行わずに、出力領域 `bounds` を得るのに必要な部分だけを評価した列を返す。
-    ///
-    /// `token` がキャンセルされると、AST を辿る途中か列を読む途中で [`QueryError::Cancelled`] を返す。
     pub(crate) fn stream_within<'a>(
         &'a self,
         bounds: Vec<RangeId>,
-        token: &CancellationToken,
     ) -> Result<QueryIter<'a, V>, Error> {
-        if token.is_cancelled() {
-            return Err(Error::Query(QueryError::Cancelled));
-        }
         if bounds.is_empty() {
             return Ok(QueryIter::new(core::iter::empty()));
         }
 
         match self {
-            QueryNode::Source(s) => {
-                let stream = s.read(&bounds, token)?;
-                if token.is_never() {
-                    return Ok(stream);
-                }
-                Ok(QueryIter::new(stream.map(token.checker())))
-            }
+            QueryNode::Source(s) => s.read(&bounds),
             QueryNode::Unary(ops, input) => {
                 let req = Self::input_bounds(ops, bounds);
                 if req.is_empty() {
                     return Ok(QueryIter::new(core::iter::empty()));
                 }
-                let input_stream = input.stream_within(req, token)?;
-                Self::run_unary_chain(ops, input_stream, token)
+                ops.iter()
+                    .try_fold(input.stream_within(req)?, |s, op| op.run(s))
             }
             QueryNode::Binary(op, lhs, rhs) => {
                 let lhs_bounds = bounds.clone();
                 // wasm32 では非 Send な JS コールバックを呼び出し元スレッドに留めるため、別スレッドへ分岐しない。
                 #[cfg(all(feature = "rayon", not(target_arch = "wasm32")))]
                 let (l, r) = rayon::join(
-                    || lhs.stream_within(lhs_bounds, token),
-                    || rhs.stream_within(bounds, token),
+                    || lhs.stream_within(lhs_bounds),
+                    || rhs.stream_within(bounds),
                 );
                 #[cfg(not(all(feature = "rayon", not(target_arch = "wasm32"))))]
-                let (l, r) = (
-                    lhs.stream_within(lhs_bounds, token),
-                    rhs.stream_within(bounds, token),
-                );
+                let (l, r) = (lhs.stream_within(lhs_bounds), rhs.stream_within(bounds));
                 op.run(l?, r?)
             }
             QueryNode::Error(e) => Err(e.clone()),
@@ -385,22 +311,15 @@ impl<V: SafeValue + 'static> QueryNode<V> {
     pub(crate) fn stream_within_async<'a>(
         &'a self,
         bounds: Vec<RangeId>,
-        token: CancellationToken,
     ) -> BoxFuture<'a, Result<QueryIter<'a, V>, Error>> {
         Box::pin(async move {
-            if token.is_cancelled() {
-                return Err(Error::Query(QueryError::Cancelled));
-            }
             if bounds.is_empty() {
                 return Ok(QueryIter::new(core::iter::empty()));
             }
 
             match self {
                 QueryNode::Source(s) => {
-                    let mut stream = s.read_async(&bounds, &token);
-                    if !token.is_never() {
-                        stream = Box::pin(stream.map(token.checker()));
-                    }
+                    let mut stream = s.read_async(&bounds);
                     let mut items = Vec::new();
                     while let Some(item) = stream.next().await {
                         // 失敗した位置で列を終える。同期の評価と同じく、エラーは読んだ要素のあとに返す
@@ -417,14 +336,14 @@ impl<V: SafeValue + 'static> QueryNode<V> {
                     if req.is_empty() {
                         return Ok(QueryIter::new(core::iter::empty()));
                     }
-                    let input_stream = input.stream_within_async(req, token.clone()).await?;
-                    Self::run_unary_chain(ops, input_stream, &token)
+                    let input = input.stream_within_async(req).await?;
+                    ops.iter().try_fold(input, |s, op| op.run(s))
                 }
                 QueryNode::Binary(op, lhs, rhs) => {
                     // 片方が失敗したら、もう片方は drop して読むのを止める
                     let (l, r) = future::try_join(
-                        lhs.stream_within_async(bounds.clone(), token.clone()),
-                        rhs.stream_within_async(bounds, token.clone()),
+                        lhs.stream_within_async(bounds.clone()),
+                        rhs.stream_within_async(bounds),
                     )
                     .await?;
                     op.run(l, r)
@@ -438,39 +357,21 @@ impl<V: SafeValue + 'static> QueryNode<V> {
     pub(crate) fn stream_validated<'a>(
         &'a self,
         targets: &[RangeId],
-        token: &CancellationToken,
     ) -> Result<QueryIter<'a, V>, Error> {
         self.validate()?;
-        self.stream_within(targets.to_vec(), token)
+        self.stream_within(targets.to_vec())
     }
 
     /// [`stream_validated`](Self::stream_validated) と同じ列を、入力源を非同期に読んで組み立てる。
     pub(crate) fn stream_validated_async<'a>(
         &'a self,
         targets: &[RangeId],
-        token: &CancellationToken,
     ) -> BoxFuture<'a, Result<QueryIter<'a, V>, Error>> {
-        let (targets, token) = (targets.to_vec(), token.clone());
+        let targets = targets.to_vec();
         Box::pin(async move {
             self.validate()?;
-            self.stream_within_async(targets, token).await
+            self.stream_within_async(targets).await
         })
-    }
-
-    /// 単項演算の並びを順に適用する。
-    fn run_unary_chain<'a>(
-        ops: &'a [impl core::borrow::Borrow<dyn UnaryOperator<V>>],
-        mut stream: QueryIter<'a, V>,
-        token: &CancellationToken,
-    ) -> Result<QueryIter<'a, V>, Error> {
-        for op in ops {
-            if token.is_cancelled() {
-                return Err(Error::Query(QueryError::Cancelled));
-            }
-
-            stream = op.borrow().run(stream)?;
-        }
-        Ok(stream)
     }
 
     /// 単項演算の並び `ops` が出力領域 `bounds` を得るのに要る入力領域。

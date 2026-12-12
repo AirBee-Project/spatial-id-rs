@@ -3,7 +3,7 @@ use crate::collection::format::{
 };
 use crate::collection::time_reconstruct;
 use crate::id::{dimension::Dimension, flex_id::ops::OverlapTargets};
-use crate::query::{CancellationToken, QueryStream, ReadAsync, SafeValue, Source};
+use crate::query::{QueryStream, ReadAsync, SafeValue, Source};
 use crate::{AllowedIntervals, Error, FlexId, RangeId, SingleId, StorageError, ZoomLevel};
 use alloc::{boxed::Box, vec::Vec};
 use core::{fmt, iter, marker::PhantomData, ops::Range};
@@ -339,11 +339,7 @@ impl<V: DiskValue + SafeValue + 'static> Source for RemoteTree<V> {
     type Value = V;
     type Mode = ReadAsync;
 
-    fn read_async<'a>(
-        &'a self,
-        targets: &'a [RangeId],
-        _token: &'a CancellationToken,
-    ) -> QueryStream<'a, V> {
+    fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, V> {
         Box::pin(Leaves::stream(self.roots, targets, move |ids| {
             self.read_pages(ids)
         }))

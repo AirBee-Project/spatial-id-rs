@@ -1,5 +1,4 @@
 use super::core::FlexTreeCore;
-use crate::query::CancellationToken;
 use crate::query::SafeValue;
 use crate::query::{QueryIter, QueryStream, ReadSync, Source, SyncSource};
 use crate::{Error, FlexId, RangeId, SpatialIdMap};
@@ -13,11 +12,7 @@ where
     type Value = V;
     type Mode = ReadSync;
 
-    fn read_async<'a>(
-        &'a self,
-        targets: &'a [RangeId],
-        _token: &'a CancellationToken,
-    ) -> QueryStream<'a, V> {
+    fn read_async<'a>(&'a self, targets: &'a [RangeId]) -> QueryStream<'a, V> {
         Box::pin(stream::iter(read(&self.inner, targets)))
     }
 }
@@ -26,11 +21,7 @@ impl<V> SyncSource for SpatialIdMap<V>
 where
     V: SafeValue + 'static,
 {
-    fn read<'a>(
-        &'a self,
-        targets: &[RangeId],
-        _token: &CancellationToken,
-    ) -> Result<QueryIter<'a, V>, Error> {
+    fn read<'a>(&'a self, targets: &[RangeId]) -> Result<QueryIter<'a, V>, Error> {
         Ok(read(&self.inner, targets))
     }
 }

@@ -66,7 +66,7 @@
 | パラメーターがすべて正しいかを確かめる | `validate()` | `validate()` |
 | 評価し、`targets` の中にある部分を返す | `get(targets)` | `get(targets?)` |
 | 評価し、`targets` と重なる要素を切り取らずに返す | `get_overlapping(targets)` | `getOverlapping(targets?)` |
-| 評価を途中で打ち切れるようにする | `get_cancellable(targets, token)`, `get_overlapping_cancellable(targets, token)`（`CancellationToken`） | `get(targets, { signal })`, `getOverlapping(targets, { signal })`（`AbortSignal`） |
+| 評価を途中で打ち切れるようにする | 読むのをやめるか、`Stream` を drop する | `get(targets, { signal })`, `getOverlapping(targets, { signal })`（`AbortSignal`） |
 | 結果を `FlexId` で受け取る | `QueryOutput::flex_ids()` | `SpatialIdIter.flexIds()` |
 | 結果を `SingleId` に展開して受け取る | `QueryOutput::single_ids()` | `SpatialIdIter.singleIds()` |
 | 全体を評価して `SpatialIdMap` にする | `get(..).collect::<Result<SpatialIdMap<_>, _>>()` | `toMap(options?)` |
